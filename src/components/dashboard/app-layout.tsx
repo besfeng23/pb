@@ -16,6 +16,7 @@ import {
   SidebarMenu,
   SidebarMenuItem,
   SidebarMenuButton,
+  SidebarMenuAction,
   SidebarInset,
   SidebarTrigger,
   SidebarGroup,
@@ -29,8 +30,26 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   LogOut,
   PlusCircle,
@@ -40,14 +59,18 @@ import {
   Loader2,
   Plug,
   BrainCircuit,
+  MoreHorizontal,
+  Edit,
+  Trash2,
 } from 'lucide-react';
 import { PandoraBoxIcon } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { createThread } from '@/app/actions';
+import { createThread, renameThread, deleteThread } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
   const { user } = useUser();
@@ -59,6 +82,19 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
   const [threads, setThreads] = useState<Thread[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
+
+  const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+  const [currentThread, setCurrentThread] = useState<Thread | null>(null);
+  const [newThreadName, setNewThreadName] = useState('');
+
+  const handleRenameSubmit = async () => {
+    if (currentThread && user && newThreadName.trim()) {
+      await renameThread(currentThread.id, newThreadName.trim(), user.uid);
+      toast({ title: "Thread renamed" });
+      setRenameDialogOpen(false);
+    }
+  };
+
 
   useEffect(() => {
     if (!user) {
@@ -153,6 +189,56 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
                       <span>{thread.name}</span>
                     </SidebarMenuButton>
                   </Link>
+                  <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                          <SidebarMenuAction showOnHover>
+                              <MoreHorizontal />
+                          </SidebarMenuAction>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent side="right" align="start">
+                          <DropdownMenuItem onSelect={() => {
+                              setCurrentThread(thread);
+                              setNewThreadName(thread.name);
+                              setRenameDialogOpen(true);
+                          }}>
+                              <Edit className="mr-2 h-4 w-4" />
+                              <span>Rename</span>
+                          </DropdownMenuItem>
+                          <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                  <DropdownMenuItem
+                                      className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                      onSelect={(e) => e.preventDefault()}
+                                  >
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      <span>Delete</span>
+                                  </DropdownMenuItem>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                      <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                      <AlertDialogDescription>
+                                          This will permanently delete the thread "{thread.name}" and all its messages. This action cannot be undone.
+                                      </AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                      <AlertDialogAction
+                                          className={buttonVariants({ variant: 'destructive' })}
+                                          onClick={async () => {
+                                              if (user) {
+                                                  await deleteThread(thread.id, user.uid);
+                                                  toast({ title: `Thread "${thread.name}" deleted.` });
+                                              }
+                                          }}
+                                      >
+                                          Delete
+                                      </AlertDialogAction>
+                                  </AlertDialogFooter>
+                              </AlertDialogContent>
+                          </AlertDialog>
+                      </DropdownMenuContent>
+                  </DropdownMenu>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -204,6 +290,34 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
         </div>
         {children}
       </SidebarInset>
+
+      <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename Thread</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(e) => { e.preventDefault(); handleRenameSubmit(); }}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="name" className="text-right">
+                  Name
+                </Label>
+                <Input
+                  id="name"
+                  value={newThreadName}
+                  onChange={(e) => setNewThreadName(e.target.value)}
+                  className="col-span-3"
+                  autoFocus
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRenameDialogOpen(false)}>Cancel</Button>
+              <Button type="submit">Save Changes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </SidebarProvider>
   );
 }

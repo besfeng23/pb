@@ -1,7 +1,7 @@
 import { Timestamp } from 'firebase/firestore';
 
 export interface ChangeHistoryItem {
-  timestamp: Timestamp;
+  timestamp: Timestamp | Date;
   userId: string;
   action: string;
   changes?: Record<string, any>;
