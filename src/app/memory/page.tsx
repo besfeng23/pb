@@ -181,22 +181,31 @@ export default function MemoryPage() {
                 </CardHeader>
                 <CardContent className="flex-grow space-y-4 pt-2">
                   <p className="text-foreground/90">{memory.content}</p>
-                  {memory.sourceMessage && (
+                  {memory.sourceMessageId && (
                     <div className="text-xs text-muted-foreground/80 p-3 border-l-2 border-primary/50 bg-accent/50 rounded-r-md">
                       <p className="font-medium flex items-center gap-2 text-foreground/80">
                         <FileText className="h-4 w-4" />
                         Source
                       </p>
-                      <p className="italic mt-1">"{memory.sourceMessage}"</p>
+                      <p className="italic mt-1">"{memory.sourceMessageId}"</p>
                     </div>
                   )}
                 </CardContent>
-                <CardFooter className="flex-col items-start gap-2">
+                <CardFooter className="flex-col items-start gap-4">
+                  <div className="w-full space-y-2">
                     <div className="flex justify-between w-full items-center">
                         <span className="text-xs font-medium text-muted-foreground">Relevance</span>
                         <span className="text-xs font-bold text-foreground">{(memory.relevance * 100).toFixed(0)}%</span>
                     </div>
-                  <Progress value={memory.relevance * 100} className="h-2" />
+                    <Progress value={memory.relevance * 100} className="h-2" />
+                  </div>
+                  <div className="w-full space-y-2">
+                    <div className="flex justify-between w-full items-center">
+                        <span className="text-xs font-medium text-muted-foreground">Confidence</span>
+                        <span className="text-xs font-bold text-foreground">{(memory.confidence * 100).toFixed(0)}%</span>
+                    </div>
+                    <Progress value={memory.confidence * 100} className="h-2" />
+                  </div>
                 </CardFooter>
               </Card>
             ))}

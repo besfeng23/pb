@@ -27,6 +27,11 @@ const MemorySchema = z.object({
     .min(0)
     .max(1)
     .describe('A score indicating the relevance of the memory to the overall conversation.'),
+  confidence: z
+    .number()
+    .min(0)
+    .max(1)
+    .describe("A score from 0 to 1 indicating the AI's confidence in the accuracy of the extracted memory."),
   sourceMessage: z
     .string()
     .optional()
@@ -53,14 +58,17 @@ const prompt = ai.definePrompt({
   prompt: `You are an AI assistant designed to extract key memories from conversations.
 
   Given the following conversation text, identify and extract relevant facts, preferences,
-  commitments, people, and places mentioned.  For each extracted memory, classify its type,
-  summarize its content, and assign a relevance score (0-1) based on its importance to the overall conversation.
-  Try to include a snippet from the original message as the source.
+  commitments, people, and places mentioned. For each extracted memory, do the following:
+  1. Classify its type ('fact', 'preference', 'commitment', 'person', 'place').
+  2. Summarize its content.
+  3. Assign a relevance score (0-1) based on its importance to the overall conversation.
+  4. Assign a confidence score (0-1) based on how certain you are about the accuracy of the extracted information.
+  5. Try to include a snippet from the original message as the source.
 
   Conversation Text:
   {{conversationText}}
 
-  Format your output as a JSON array of memories, each with 'type', 'content', 'relevance', and 'sourceMessage' fields.
+  Format your output as a JSON array of memories, each with 'type', 'content', 'relevance', 'confidence', and 'sourceMessage' fields.
   Ensure that the output can be parsed by Javascript. Do not include any other text outside of the JSON array.
 
   Example:
@@ -69,12 +77,14 @@ const prompt = ai.definePrompt({
       "type": "fact",
       "content": "The user is planning a trip to Paris next week.",
       "relevance": 0.8,
+      "confidence": 0.9,
       "sourceMessage": "I'm planning a trip to Paris next week."
     },
     {
       "type": "preference",
       "content": "The user prefers Italian food.",
       "relevance": 0.6,
+      "confidence": 1.0,
       "sourceMessage": "I really like Italian food."
     }
   ]

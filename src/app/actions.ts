@@ -152,8 +152,10 @@ export async function sendMessage(threadId: string, content: string, userId: str
             if (memories && memories.length > 0) {
                 const memoriesColRef = collection(db, 'users', userId, 'memories');
                 const memoryPromises = memories.map((memory) => {
+                    const { sourceMessage, ...restOfMemory } = memory;
                     const memoryData = {
-                        ...memory,
+                        ...restOfMemory,
+                        sourceMessageId: sourceMessage,
                         userId,
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp(),

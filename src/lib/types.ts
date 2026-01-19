@@ -43,11 +43,12 @@ export interface Memory {
   type: 'fact' | 'preference' | 'commitment' | 'person' | 'place';
   content: string;
   relevance: number;
-  sourceMessage?: string;
+  confidence: number;
+  sourceMessageId?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   version: number;
-  history?: ChangeHistoryItem[];
+  history: ChangeHistoryItem[];
 }
 
 export interface CustomAgent {

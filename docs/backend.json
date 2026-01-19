@@ -87,20 +87,62 @@
       "description": "Represents a durable memory extracted from a conversation.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "type": { "type": "string", "enum": ["fact", "preference", "commitment", "person", "place"] },
-        "content": { "type": "string" },
-        "relevance": { "type": "number" },
-        "sourceMessage": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" },
-        "version": { "type": "number" },
+        "userId": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "fact",
+            "preference",
+            "commitment",
+            "person",
+            "place"
+          ]
+        },
+        "content": {
+          "type": "string"
+        },
+        "relevance": {
+          "type": "number",
+          "description": "A score from 0 to 1 indicating the relevance of the memory."
+        },
+        "confidence": {
+          "type": "number",
+          "description": "A score from 0 to 1 indicating the AI's confidence in the extracted memory."
+        },
+        "sourceMessageId": {
+          "type": "string",
+          "description": "The ID or snippet of the message from which this memory was extracted."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "version": {
+          "type": "number"
+        },
         "history": {
           "type": "array",
-          "items": { "$ref": "#/entities/ChangeHistoryItem" }
+          "items": {
+            "$ref": "#/entities/ChangeHistoryItem"
+          }
         }
       },
-      "required": ["userId", "type", "content", "relevance", "createdAt", "version"]
+      "required": [
+        "userId",
+        "type",
+        "content",
+        "relevance",
+        "createdAt",
+        "version",
+        "history",
+        "confidence"
+      ]
     },
     "CustomAgent": {
       "title": "Custom Agent",
