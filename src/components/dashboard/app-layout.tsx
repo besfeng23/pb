@@ -48,7 +48,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
   LogOut,
@@ -261,13 +261,14 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="w-full justify-start gap-2 p-2">
                 <Avatar className="h-8 w-8">
+                  {user?.photoURL && <AvatarImage src={user.photoURL} alt={user.displayName || user.email || 'User'} />}
                   <AvatarFallback>
                     <User />
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex flex-col items-start">
                     <span className="text-sm font-medium text-foreground">
-                        {user?.email || 'User'}
+                        {user?.displayName || user?.email || 'User'}
                     </span>
                 </div>
               </Button>
