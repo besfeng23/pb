@@ -1,12 +1,14 @@
 'use client';
 
+import { useState } from 'react';
 import { AppLayout } from '@/components/dashboard/app-layout';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Book, Building, Database, Globe } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
 
-const connectors = [
+const initialConnectors = [
   {
     name: 'Google Drive',
     description: 'Connect your Google Drive files and documents.',
@@ -34,16 +36,39 @@ const connectors = [
 ];
 
 export default function ConnectorsPage() {
-  const getStatusButton = (status: string) => {
+  const [connectors, setConnectors] = useState(initialConnectors);
+  const { toast } = useToast();
+
+  const handleConnect = (name: string) => {
+    setConnectors((prev) => prev.map((c) => (c.name === name ? { ...c, status: 'connected' } : c)));
+    toast({
+      title: 'Connector Enabled',
+      description: `${name} has been successfully connected.`,
+    });
+  };
+
+  const handleDisconnect = (name: string) => {
+    setConnectors((prev) => prev.map((c) => (c.name === name ? { ...c, status: 'available' } : c)));
+    toast({
+      title: 'Connector Disconnected',
+      description: `${name} has been disconnected.`,
+    });
+  };
+
+  const getStatusButton = (status: string, name: string) => {
     switch (status) {
       case 'connected':
         return (
-          <Button variant="outline" className="w-full">
-            Manage
+          <Button variant="outline" onClick={() => handleDisconnect(name)} className="w-full">
+            Disconnect
           </Button>
         );
       case 'available':
-        return <Button className="w-full">Connect</Button>;
+        return (
+          <Button onClick={() => handleConnect(name)} className="w-full">
+            Connect
+          </Button>
+        );
       case 'coming_soon':
       default:
         return (
@@ -79,7 +104,7 @@ export default function ConnectorsPage() {
                 <CardDescription className="pt-2">{connector.description}</CardDescription>
               </CardHeader>
               <CardContent className="flex-grow" />
-              <CardFooter>{getStatusButton(connector.status)}</CardFooter>
+              <CardFooter>{getStatusButton(connector.status, connector.name)}</CardFooter>
             </Card>
           ))}
         </div>
