@@ -19,7 +19,8 @@ import { initializeFirebase } from '@/firebase';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
-import type { Thread } from '@/lib/types';
+import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
+import type { Thread, Memory } from '@/lib/types';
 
 const { db } = initializeFirebase();
 
@@ -97,6 +98,7 @@ export async function sendMessage(threadId: string, content: string, userId: str
     }
     const messagesRef = collection(db, 'threads', threadId, 'messages');
 
+    // 1. Add user message
     await addDoc(messagesRef, {
         userId,
         role: 'user',
@@ -104,27 +106,31 @@ export async function sendMessage(threadId: string, content: string, userId: str
         createdAt: serverTimestamp(),
     });
 
+    // 2. Update thread timestamp
     await updateDoc(doc(db, 'threads', threadId), {
         updatedAt: serverTimestamp(),
     });
 
+    // 3. Revalidate chat to show user message immediately
     revalidatePath(`/chat/${threadId}`);
     
-    // Call AI
+    // 4. Call AI for response
+    let aiResponseContent: string | undefined;
     try {
         const aiResponse = await provideToolReasoningTransparency({ query: content });
+        aiResponseContent = aiResponse.response;
 
         await addDoc(messagesRef, {
             userId, // Associate AI message with user too
             role: 'assistant',
-            content: aiResponse.response || 'Sorry, I could not generate a response.',
+            content: aiResponseContent || 'Sorry, I could not generate a response.',
             createdAt: serverTimestamp(),
             toolUsages: aiResponse.toolUsages || [],
         });
     } catch (error) {
         console.error("AI Error:", error);
         await addDoc(messagesRef, {
-            userId, // Associate AI message with user too
+            userId,
             role: 'assistant',
             content: 'An error occurred while processing your request. Please try again.',
             createdAt: serverTimestamp(),
@@ -132,5 +138,34 @@ export async function sendMessage(threadId: string, content: string, userId: str
         });
     }
     
+    // 5. Revalidate chat to show AI message
     revalidatePath(`/chat/${threadId}`);
+
+    // 6. Extract and save memories in the background if AI response was successful
+    if (aiResponseContent) {
+        const conversationText = `User: ${content}\nAssistant: ${aiResponseContent}`;
+        try {
+            const { memories } = await extractMemoriesFromConversation({ conversationText });
+            
+            if (memories && memories.length > 0) {
+                const memoriesColRef = collection(db, 'users', userId, 'memories');
+                const memoryPromises = memories.map((memory) => {
+                    const memoryData = {
+                        ...memory,
+                        userId,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                    };
+                    return addDoc(memoriesColRef, memoryData);
+                });
+                await Promise.all(memoryPromises);
+                
+                // 7. Revalidate memory page so new memories appear
+                revalidatePath('/memory');
+            }
+        } catch (error) {
+            console.error("Memory Extraction Error:", error);
+            // This is a background task, so we don't want to fail the whole request.
+        }
+    }
 }
