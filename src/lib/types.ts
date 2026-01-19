@@ -36,3 +36,14 @@ export interface Message {
   toolUsages?: ToolUsage[];
   history?: ChangeHistoryItem[];
 }
+
+export interface Memory {
+  id: string;
+  userId: string;
+  type: 'fact' | 'preference' | 'commitment' | 'person' | 'place';
+  content: string;
+  relevance: number;
+  sourceMessage?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}

@@ -9,6 +9,10 @@
           "type": "string",
           "format": "email",
           "description": "The user's email address."
+        },
+        "name": {
+          "type": "string",
+          "description": "The user's display name."
         }
       },
       "required": ["email"]
@@ -77,6 +81,21 @@
         "changes": { "type": "object" }
       },
       "required": ["timestamp", "userId", "action"]
+    },
+    "Memory": {
+      "title": "Memory",
+      "description": "Represents a durable memory extracted from a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["fact", "preference", "commitment", "person", "place"] },
+        "content": { "type": "string" },
+        "relevance": { "type": "number" },
+        "sourceMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "content", "relevance", "createdAt"]
     }
   },
   "auth": {
@@ -94,6 +113,10 @@
     "/threads/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/Message" },
       "description": "Stores messages within a thread."
+    },
+    "/users/{userId}/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/Memory" },
+      "description": "Stores durable memories extracted for a user."
     }
   }
 }

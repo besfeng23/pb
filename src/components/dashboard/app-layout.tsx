@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { useFirestore, useUser, useAuthActions } from '@/firebase';
 import type { Thread } from '@/lib/types';
@@ -39,6 +39,7 @@ import {
   MessageSquare,
   Loader2,
   Plug,
+  BrainCircuit,
 } from 'lucide-react';
 import { PandoraBoxIcon } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -46,12 +47,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { createThread } from '@/app/actions';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { Label } from '@/components/ui/label';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
   const { user } = useUser();
   const { logout } = useAuthActions();
   const db = useFirestore();
   const pathname = usePathname();
+  const router = useRouter();
   const [agent, setAgent] = useState<'builder' | 'universe'>('builder');
   const [threads, setThreads] = useState<Thread[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -104,6 +107,14 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
 
         <SidebarContent className="p-2">
           <SidebarMenu>
+            <SidebarMenuItem>
+              <Link href="/memory" className="w-full">
+                <SidebarMenuButton isActive={pathname.startsWith('/memory')} className="w-full justify-start">
+                  <BrainCircuit />
+                  <span>Memory</span>
+                </SidebarMenuButton>
+              </Link>
+            </SidebarMenuItem>
             <SidebarMenuItem>
               <Link href="/connectors" className="w-full">
                 <SidebarMenuButton isActive={pathname.startsWith('/connectors')} className="w-full justify-start">
@@ -168,12 +179,12 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
             <DropdownMenuContent side="top" align="start" className="w-56">
               <DropdownMenuLabel>My Account</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => router.push('/settings')}>
                 <Settings className="mr-2 h-4 w-4" />
                 <span>Settings</span>
               </DropdownMenuItem>
               <div className="flex items-center justify-between px-2 py-1.5">
-                <Label className="text-sm">Theme</Label>
+                <Label>Theme</Label>
                 <ThemeToggle />
               </div>
               <DropdownMenuSeparator />
@@ -196,11 +207,3 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
     </SidebarProvider>
   );
 }
-// Dummy Label for DropdownMenu
-const Label = React.forwardRef<
-  HTMLLabelElement,
-  React.LabelHTMLAttributes<HTMLLabelElement>
->(({ className, ...props }, ref) => (
-  <label ref={ref} className={cn("text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70", className)} {...props} />
-));
-Label.displayName = "Label";

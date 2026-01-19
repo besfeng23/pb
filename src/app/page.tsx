@@ -2,6 +2,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AppLayout } from '@/components/dashboard/app-layout';
 import { useUser } from '@/firebase';
@@ -30,8 +31,6 @@ export default function DashboardPage() {
 
   const handleCreateThread = async (agent: 'builder' | 'universe') => {
     if (user) {
-      // The action already redirects, so no need to handle navigation here.
-      // A toast for errors could be added later if needed.
       await createThread(agent, user.uid);
     }
   };
@@ -104,6 +103,9 @@ export default function DashboardPage() {
                 <p className="text-sm text-muted-foreground">
                   You have full control to review, edit, and search through your agent's memories. This ensures transparency and allows you to guide its learning.
                 </p>
+                <Button asChild variant="outline" className="mt-4">
+                  <Link href="/memory">Go to Memory Inspector</Link>
+                </Button>
               </CardContent>
             </Card>
           </div>
