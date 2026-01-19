@@ -184,48 +184,49 @@ export async function regenerateResponse(threadId: string, userId: string) {
   }
 
   const messagesRef = collection(db, 'threads', threadId, 'messages');
-  // Get the last two messages
+  // Get the last messages to find the user's prompt
   const q = query(messagesRef, orderBy('createdAt', 'desc'), limit(2));
   const snapshot = await getDocs(q);
 
   if (snapshot.docs.length === 0) {
     throw new Error('No messages in this thread to regenerate from.');
   }
-  
+
   const lastMessageDoc = snapshot.docs[0];
   const lastMessage = lastMessageDoc.data();
   
   let userPrompt: string | undefined;
 
-  // Case 1: Last message is assistant, second to last is user
-  if (lastMessage.role === 'assistant' && snapshot.docs.length > 1) {
-    const userMessageDoc = snapshot.docs[1];
-    if (userMessageDoc.data().role === 'user') {
-      userPrompt = userMessageDoc.data().content;
-      // Delete the assistant message so we can create a new one
-      await deleteDoc(lastMessageDoc.ref);
+  // Case 1: The most recent message is from the assistant (either a success or an error).
+  // We need to find the user message that came before it.
+  if (lastMessage.role === 'assistant') {
+    if (snapshot.docs.length < 2) {
+      throw new Error('Cannot regenerate without a preceding user message.');
     }
+    const userMessageDoc = snapshot.docs[1];
+    const userMessage = userMessageDoc.data();
+
+    if (userMessage.role !== 'user') {
+      throw new Error('Could not find a user prompt to regenerate from.');
+    }
+    
+    userPrompt = userMessage.content;
+    // Delete the last assistant message (success or error) to replace it.
+    await deleteDoc(lastMessageDoc.ref);
   } 
-  // Case 2: Last message is a user message (assistant failed to generate one before)
+  // Case 2: The most recent message is from the user. This can happen if the
+  // assistant failed to generate a response in the first place.
   else if (lastMessage.role === 'user') {
     userPrompt = lastMessage.content;
-  }
-  // Case 3: Last message is an assistant error message
-  else if (lastMessage.role === 'assistant' && lastMessage.isError) {
-     if(snapshot.docs.length > 1) {
-        const userMessageDoc = snapshot.docs[1];
-        if (userMessageDoc.data().role === 'user') {
-          userPrompt = userMessageDoc.data().content;
-          await deleteDoc(lastMessageDoc.ref);
-        }
-     }
+    // No message to delete in this case.
   }
 
   if (!userPrompt) {
-    throw new Error('Could not find a user prompt to regenerate from.');
+    // This should ideally not be reached if the logic above is correct.
+    throw new Error('Could not determine a user prompt to regenerate from.');
   }
   
-  // Revalidate to show the deletion immediately
+  // Revalidate to show the deletion immediately (if any)
   revalidatePath(`/chat/${threadId}`);
 
   // Call the AI and add the new message
@@ -249,10 +250,12 @@ export async function regenerateResponse(threadId: string, userId: string) {
     });
   }
 
+  // Update the thread's timestamp
   await updateDoc(doc(db, 'threads', threadId), {
     updatedAt: serverTimestamp(),
   });
 
+  // Revalidate to show the new assistant message
   revalidatePath(`/chat/${threadId}`);
 }
 

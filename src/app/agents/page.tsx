@@ -13,6 +13,7 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
+  CardFooter,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -141,7 +142,13 @@ export default function AgentsPage() {
                             <Loader2 className="h-8 w-8 animate-spin" />
                         </div>
                     ) : agents.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center py-8">You haven't created any agents yet.</p>
+                        <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/20 py-16 text-center">
+                            <Bot className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                            <h3 className="text-xl font-semibold tracking-tight">You haven't created any agents yet</h3>
+                            <p className="mt-2 text-muted-foreground">
+                                Use the form below to create your first custom agent.
+                            </p>
+                        </div>
                     ) : (
                         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                             {agents.map((agent) => (

@@ -16,6 +16,7 @@ import { Loader2, Send, Square, Bot, BrainCircuit } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
+import { PandoraBoxIcon } from '@/components/icons';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -167,11 +168,16 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 </p>
               </>
             ) : (
-              <div className="rounded-lg border-2 border-dashed border-muted-foreground/20 p-12">
-                <h3 className="text-xl font-semibold">No thread selected</h3>
-                <p className="mt-2 text-muted-foreground">
-                  Select a thread from the sidebar or create a new one.
-                </p>
+              <div className="flex h-full flex-col items-center justify-center text-center">
+                  <div className="mb-4 rounded-full border bg-background p-4 shadow-sm">
+                      <PandoraBoxIcon className="h-10 w-10 text-primary" />
+                  </div>
+                  <h3 className="text-xl font-semibold">
+                      Welcome to Pandora's Box
+                  </h3>
+                  <p className="mt-2 max-w-md text-muted-foreground">
+                      Select a conversation from the sidebar, or create a new thread with the Builder or Universe agent to get started.
+                  </p>
               </div>
             )}
           </div>
