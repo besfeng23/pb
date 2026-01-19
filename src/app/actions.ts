@@ -20,7 +20,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
-import { createCustomAgent, type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
+import { type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
 import type { Thread, Memory } from '@/lib/types';
 
 const { db } = initializeFirebase();
@@ -177,16 +177,36 @@ export async function sendMessage(threadId: string, content: string, userId: str
     }
 }
 
-export async function createCustomAgentAction(input: CreateCustomAgentInput) {
-    if (!input.agentName || !input.description) {
+export async function createCustomAgentAction(input: CreateCustomAgentInput, userId: string) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
+
+    const { agentName, description, systemPrompt, behaviorRules, domainConstraints } = input;
+
+    if (!agentName || !description) {
         throw new Error('Agent name and description are required.');
     }
     
-    const result = await createCustomAgent(input);
+    const agentData = {
+        userId,
+        agentName,
+        description,
+        systemPrompt: systemPrompt || '',
+        behaviorRules: behaviorRules || '',
+        domainConstraints: domainConstraints || '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        version: 1
+    };
 
-    // In a real app, we'd save the agent to Firestore here.
-    // For now, we just rely on the flow's placeholder logic.
+    const agentsColRef = collection(db, 'users', userId, 'agents');
+    const newAgentRef = await addDoc(agentsColRef, agentData);
 
     revalidatePath('/agents');
-    return result;
+
+    return {
+        agentId: newAgentRef.id,
+        message: `Agent "${agentName}" created successfully.`,
+    };
 }

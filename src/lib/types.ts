@@ -49,3 +49,16 @@ export interface Memory {
   version: number;
   history?: ChangeHistoryItem[];
 }
+
+export interface CustomAgent {
+  id: string;
+  userId: string;
+  agentName: string;
+  description: string;
+  systemPrompt?: string;
+  behaviorRules?: string;
+  domainConstraints?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  version: number;
+}

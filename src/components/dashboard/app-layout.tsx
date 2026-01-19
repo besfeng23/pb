@@ -64,6 +64,7 @@ import {
   Trash2,
   Bot,
 } from 'lucide-react';
+import Image from 'next/image';
 import { PandoraBoxIcon } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';

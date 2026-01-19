@@ -93,9 +93,31 @@
         "relevance": { "type": "number" },
         "sourceMessage": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "number" },
+        "history": {
+          "type": "array",
+          "items": { "$ref": "#/entities/ChangeHistoryItem" }
+        }
       },
-      "required": ["userId", "type", "content", "relevance", "createdAt"]
+      "required": ["userId", "type", "content", "relevance", "createdAt", "version"]
+    },
+    "CustomAgent": {
+      "title": "Custom Agent",
+      "description": "Represents a user-defined custom AI agent.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "agentName": { "type": "string" },
+        "description": { "type": "string" },
+        "systemPrompt": { "type": "string" },
+        "behaviorRules": { "type": "string" },
+        "domainConstraints": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "number" }
+      },
+      "required": ["userId", "agentName", "description", "createdAt", "updatedAt", "version"]
     }
   },
   "auth": {
@@ -117,6 +139,10 @@
     "/users/{userId}/memories/{memoryId}": {
       "schema": { "$ref": "#/entities/Memory" },
       "description": "Stores durable memories extracted for a user."
+    },
+    "/users/{userId}/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/CustomAgent" },
+      "description": "Stores custom agents created by a user."
     }
   }
 }

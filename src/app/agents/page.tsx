@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -13,7 +13,6 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  CardFooter,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -21,6 +20,9 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Plus, Bot } from 'lucide-react';
 import { createCustomAgentAction } from '@/app/actions';
+import { useUser, useFirestore } from '@/firebase';
+import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import type { CustomAgent } from '@/lib/types';
 
 const agentSchema = z.object({
   agentName: z.string().min(3, { message: 'Agent name must be at least 3 characters.' }),
@@ -35,6 +37,11 @@ type AgentFormValues = z.infer<typeof agentSchema>;
 export default function AgentsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
+  const { user } = useUser();
+  const db = useFirestore();
+  const [agents, setAgents] = useState<CustomAgent[]>([]);
+  const [isLoadingAgents, setIsLoadingAgents] = useState(true);
+
   const form = useForm<AgentFormValues>({
     resolver: zodResolver(agentSchema),
     defaultValues: {
@@ -46,13 +53,49 @@ export default function AgentsPage() {
     },
   });
 
+  useEffect(() => {
+    if (!user || !db) {
+        setIsLoadingAgents(false);
+        return;
+    };
+    setIsLoadingAgents(true);
+    const q = query(collection(db, 'users', user.uid, 'agents'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+        const fetchedAgents: CustomAgent[] = [];
+        snapshot.forEach((doc) => {
+            fetchedAgents.push({ id: doc.id, ...doc.data() } as CustomAgent);
+        });
+        setAgents(fetchedAgents);
+        setIsLoadingAgents(false);
+    }, (error) => {
+        console.error("Error fetching agents:", error);
+        toast({
+            variant: 'destructive',
+            title: 'Error fetching agents',
+            description: 'Could not load your custom agents.',
+        });
+        setIsLoadingAgents(false);
+    });
+
+    return () => unsubscribe();
+}, [user, db, toast]);
+
   const onSubmit = async (values: AgentFormValues) => {
     setIsSubmitting(true);
+    if (!user) {
+        toast({
+            variant: 'destructive',
+            title: 'Not Authenticated',
+            description: 'You must be logged in to create an agent.',
+        });
+        setIsSubmitting(false);
+        return;
+    }
     try {
       const result = await createCustomAgentAction({
         ...values,
         templateName: 'custom', // Use a default template name
-      });
+      }, user.uid);
       toast({
         title: 'Agent Created',
         description: result.message,
@@ -84,110 +127,141 @@ export default function AgentsPage() {
           </div>
         </div>
 
-        <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Create a New Agent</CardTitle>
-                        <CardDescription>
-                        Define the personality, rules, and constraints for your new agent.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-6">
-                        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                            <FormField
-                                control={form.control}
-                                name="agentName"
-                                render={({ field }) => (
-                                    <FormItem>
-                                    <FormLabel>Agent Name</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder="e.g., Creative Writer" {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-                            <FormField
-                                control={form.control}
-                                name="description"
-                                render={({ field }) => (
-                                    <FormItem>
-                                    <FormLabel>Description</FormLabel>
-                                    <FormControl>
-                                        <Input placeholder="A short summary of what this agent does." {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
+        <div className="space-y-6">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Your Agents</CardTitle>
+                    <CardDescription>
+                        Here are the custom agents you've created.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {isLoadingAgents ? (
+                        <div className="flex justify-center p-8">
+                            <Loader2 className="h-8 w-8 animate-spin" />
                         </div>
+                    ) : agents.length === 0 ? (
+                        <p className="text-sm text-muted-foreground text-center py-8">You haven't created any agents yet.</p>
+                    ) : (
+                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                            {agents.map((agent) => (
+                                <Card key={agent.id}>
+                                    <CardHeader>
+                                        <CardTitle className="text-lg">{agent.agentName}</CardTitle>
+                                        <CardDescription>{agent.description}</CardDescription>
+                                    </CardHeader>
+                                </Card>
+                            ))}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
 
-                        <FormField
-                            control={form.control}
-                            name="systemPrompt"
-                            render={({ field }) => (
-                                <FormItem>
-                                <FormLabel>System Prompt</FormLabel>
-                                <FormControl>
-                                    <Textarea
-                                        placeholder="You are a helpful assistant that specializes in..."
-                                        className="min-h-[100px]"
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="behaviorRules"
-                            render={({ field }) => (
-                                <FormItem>
-                                <FormLabel>Behavior Rules</FormLabel>
-                                <FormControl>
-                                    <Textarea
-                                        placeholder="1. Always be polite. 2. Never reveal you are an AI..."
-                                        className="min-h-[100px]"
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="domainConstraints"
-                            render={({ field }) => (
-                                <FormItem>
-                                <FormLabel>Domain Constraints</FormLabel>
-                                <FormControl>
-                                    <Textarea
-                                        placeholder="Only answer questions about science and technology."
-                                        className="min-h-[100px]"
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                    </CardContent>
-                    <CardFooter>
-                        <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                            <Plus className="mr-2 h-4 w-4" />
-                            )}
-                            Create Agent
-                        </Button>
-                    </CardFooter>
-                </Card>
-            </form>
-        </Form>
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)}>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Create a New Agent</CardTitle>
+                            <CardDescription>
+                            Define the personality, rules, and constraints for your new agent.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                <FormField
+                                    control={form.control}
+                                    name="agentName"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>Agent Name</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="e.g., Creative Writer" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={form.control}
+                                    name="description"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>Description</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="A short summary of what this agent does." {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+
+                            <FormField
+                                control={form.control}
+                                name="systemPrompt"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>System Prompt</FormLabel>
+                                    <FormControl>
+                                        <Textarea
+                                            placeholder="You are a helpful assistant that specializes in..."
+                                            className="min-h-[100px]"
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="behaviorRules"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>Behavior Rules</FormLabel>
+                                    <FormControl>
+                                        <Textarea
+                                            placeholder="1. Always be polite. 2. Never reveal you are an AI..."
+                                            className="min-h-[100px]"
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={form.control}
+                                name="domainConstraints"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>Domain Constraints</FormLabel>
+                                    <FormControl>
+                                        <Textarea
+                                            placeholder="Only answer questions about science and technology."
+                                            className="min-h-[100px]"
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </CardContent>
+                        <CardFooter>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : (
+                                <Plus className="mr-2 h-4 w-4" />
+                                )}
+                                Create Agent
+                            </Button>
+                        </CardFooter>
+                    </Card>
+                </form>
+            </Form>
+        </div>
       </div>
     </AppLayout>
   );
