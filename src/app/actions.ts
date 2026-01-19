@@ -156,6 +156,12 @@ export async function sendMessage(threadId: string, content: string, userId: str
                         userId,
                         createdAt: serverTimestamp(),
                         updatedAt: serverTimestamp(),
+                        version: 1,
+                        history: [{
+                            action: 'create',
+                            userId,
+                            timestamp: new Date(),
+                        }]
                     };
                     return addDoc(memoriesColRef, memoryData);
                 });

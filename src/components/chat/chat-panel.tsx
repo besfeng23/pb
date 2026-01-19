@@ -196,8 +196,9 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         </Form>
         {isSending && (
           <div className="mt-2 flex justify-center">
-              <Button variant="ghost" size="sm" className="text-muted-foreground" disabled title="Cancellation not yet implemented">
+              <Button variant="destructive" size="sm" onClick={() => setIsSending(false)}>
                   <Square className="mr-2 h-3 w-3" /> Stop generating
+                  <span className="sr-only">Stop generating</span>
               </Button>
           </div>
         )}

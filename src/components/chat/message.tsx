@@ -9,6 +9,23 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 
+function ToolIoDisplay({ data }: { data: any }) {
+    if (typeof data !== 'object' || data === null) {
+      return <p className="text-sm">{String(data)}</p>;
+    }
+  
+    return (
+      <div className="space-y-1">
+        {Object.entries(data).map(([key, value]) => (
+          <div key={key} className="flex gap-2">
+            <span className="font-semibold text-foreground/80">{key}:</span>
+            <span className="break-all text-foreground/90">{JSON.stringify(value)}</span>
+          </div>
+        ))}
+      </div>
+    );
+}
+
 export function Message({ message }: { message: MessageType }) {
   const isUser = message.role === 'user';
 
@@ -44,22 +61,18 @@ export function Message({ message }: { message: MessageType }) {
                   </div>
                 </AccordionTrigger>
                 <AccordionContent>
-                  <div className="space-y-3 p-2 bg-background/50 rounded-md mt-1">
+                  <div className="space-y-4 p-2 bg-background/50 rounded-md mt-1">
                     {message.toolUsages.map((tool, index) => (
-                      <div key={index} className="text-xs">
-                        <p className="font-semibold text-foreground">{tool.toolName}</p>
-                        <div className="mt-1 space-y-2">
+                      <div key={index} className="text-xs border-t border-border pt-3 first:border-t-0 first:pt-0">
+                        <p className="font-semibold text-foreground text-sm mb-2">{tool.toolName}</p>
+                        <div className="mt-1 space-y-3 p-2 bg-muted/50 rounded-md">
                           <div>
-                            <p className="font-medium text-muted-foreground">Input:</p>
-                            <pre className="mt-1 p-2 bg-muted rounded-md text-muted-foreground text-xs overflow-x-auto">
-                              {JSON.stringify(tool.input, null, 2)}
-                            </pre>
+                            <p className="font-medium text-muted-foreground mb-1">Input</p>
+                            <ToolIoDisplay data={tool.input} />
                           </div>
                           <div>
-                            <p className="font-medium text-muted-foreground">Output:</p>
-                           <pre className="mt-1 p-2 bg-muted rounded-md text-muted-foreground text-xs overflow-x-auto">
-                             {JSON.stringify(tool.output, null, 2)}
-                           </pre>
+                            <p className="font-medium text-muted-foreground mt-2 mb-1">Output</p>
+                           <ToolIoDisplay data={tool.output} />
                           </div>
                         </div>
                       </div>

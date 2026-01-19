@@ -46,4 +46,6 @@ export interface Memory {
   sourceMessage?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  version: number;
+  history?: ChangeHistoryItem[];
 }
