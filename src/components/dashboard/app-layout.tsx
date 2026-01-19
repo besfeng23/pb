@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { collection, query, where, orderBy, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/auth-context';
@@ -18,6 +19,7 @@ import {
   SidebarInset,
   SidebarTrigger,
   SidebarGroup,
+  SidebarSeparator,
 } from '@/components/ui/sidebar';
 import {
   DropdownMenu,
@@ -37,6 +39,7 @@ import {
   Bot,
   MessageSquare,
   Loader2,
+  Plug,
 } from 'lucide-react';
 import { PandoraBoxIcon } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -47,6 +50,7 @@ import { useToast } from '@/hooks/use-toast';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
   const { user, logout } = useAuth();
+  const pathname = usePathname();
   const [agent, setAgent] = useState<'builder' | 'universe'>('builder');
   const [threads, setThreads] = useState<Thread[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +101,19 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
         </SidebarHeader>
 
         <SidebarContent className="p-2">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <Link href="/connectors" className="w-full">
+                <SidebarMenuButton isActive={pathname.startsWith('/connectors')} className="w-full justify-start">
+                  <Plug />
+                  <span>Data Connectors</span>
+                </SidebarMenuButton>
+              </Link>
+            </SidebarMenuItem>
+          </SidebarMenu>
+
+          <SidebarSeparator className="my-2" />
+
           <Tabs value={agent} onValueChange={(value) => setAgent(value as 'builder' | 'universe')} className="w-full">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="builder">Builder</TabsTrigger>
