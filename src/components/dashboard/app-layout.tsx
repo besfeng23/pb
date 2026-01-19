@@ -62,6 +62,7 @@ import {
   MoreHorizontal,
   Edit,
   Trash2,
+  Bot,
 } from 'lucide-react';
 import { PandoraBoxIcon } from '@/components/icons';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -156,6 +157,14 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
                 <SidebarMenuButton isActive={pathname.startsWith('/connectors')} className="w-full justify-start">
                   <Plug />
                   <span>Data Connectors</span>
+                </SidebarMenuButton>
+              </Link>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <Link href="/agents" className="w-full">
+                <SidebarMenuButton isActive={pathname.startsWith('/agents')} className="w-full justify-start">
+                  <Bot />
+                  <span>Agents</span>
                 </SidebarMenuButton>
               </Link>
             </SidebarMenuItem>

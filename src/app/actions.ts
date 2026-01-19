@@ -20,6 +20,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
+import { createCustomAgent, type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
 import type { Thread, Memory } from '@/lib/types';
 
 const { db } = initializeFirebase();
@@ -168,4 +169,18 @@ export async function sendMessage(threadId: string, content: string, userId: str
             // This is a background task, so we don't want to fail the whole request.
         }
     }
+}
+
+export async function createCustomAgentAction(input: CreateCustomAgentInput) {
+    if (!input.agentName || !input.description) {
+        throw new Error('Agent name and description are required.');
+    }
+    
+    const result = await createCustomAgent(input);
+
+    // In a real app, we'd save the agent to Firestore here.
+    // For now, we just rely on the flow's placeholder logic.
+
+    revalidatePath('/agents');
+    return result;
 }
