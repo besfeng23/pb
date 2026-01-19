@@ -1,0 +1,152 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { collection, query, orderBy, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import type { Message as MessageType, Thread } from '@/lib/types';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Form, FormControl, FormField, FormItem } from '@/components/ui/form';
+import { sendMessage } from '@/app/actions';
+import { Loader2, Send } from 'lucide-react';
+import { Message } from './message';
+import { useToast } from '@/hooks/use-toast';
+import { AnimatePresence, motion } from 'framer-motion';
+
+const formSchema = z.object({
+  content: z.string().min(1, 'Message cannot be empty.'),
+});
+
+export function ChatPanel({ threadId }: { threadId: string }) {
+  const [messages, setMessages] = useState<MessageType[]>([]);
+  const [thread, setThread] = useState<Thread | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSending, setIsSending] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: { content: '' },
+  });
+
+  useEffect(() => {
+    const fetchThread = async () => {
+      const threadDoc = await getDoc(doc(db, 'threads', threadId));
+      if (threadDoc.exists()) {
+        setThread({ id: threadDoc.id, ...threadDoc.data() } as Thread);
+      }
+    };
+    fetchThread();
+
+    const q = query(collection(db, 'threads', threadId, 'messages'), orderBy('createdAt'));
+    const unsubscribe = onSnapshot(q, (querySnapshot) => {
+      const msgs: MessageType[] = [];
+      querySnapshot.forEach((doc) => {
+        msgs.push({ id: doc.id, ...doc.data() } as MessageType);
+      });
+      setMessages(msgs);
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [threadId]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    setIsSending(true);
+    try {
+      await sendMessage(threadId, values.content);
+      form.reset();
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Failed to send message. Please try again.',
+      });
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-1 flex-col">
+      <header className="border-b bg-card p-4">
+        <h2 className="font-headline text-lg font-semibold">{thread?.name || 'Chat'}</h2>
+      </header>
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        {isLoading ? (
+          <div className="flex h-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full items-center justify-center">
+            <p className="text-muted-foreground">
+              No messages yet. Start the conversation!
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <AnimatePresence>
+              {messages.map((message, index) => (
+                <motion.div
+                  key={message.id || index}
+                  layout
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  transition={{ duration: 0.3 }}
+                >
+                  <Message message={message} />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+            <div ref={messagesEndRef} />
+          </div>
+        )}
+      </div>
+      <div className="border-t bg-card p-4">
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex items-start gap-4">
+            <FormField
+              control={form.control}
+              name="content"
+              render={({ field }) => (
+                <FormItem className="flex-1">
+                  <FormControl>
+                    <Textarea
+                      placeholder="Type your message here..."
+                      className="resize-none"
+                      rows={1}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          form.handleSubmit(onSubmit)();
+                        }
+                      }}
+                      {...field}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+            <Button type="submit" size="icon" disabled={isSending}>
+              {isSending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
+              <span className="sr-only">Send</span>
+            </Button>
+          </form>
+        </Form>
+      </div>
+    </div>
+  );
+}

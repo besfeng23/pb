@@ -1,0 +1,94 @@
+'use server';
+/**
+ * @fileOverview Extracts key information (facts, preferences, commitments, people/places) from conversations and stores them as durable 'memories'.
+ *
+ * - extractMemoriesFromConversation - A function that handles the memory extraction process.
+ * - ExtractMemoriesFromConversationInput - The input type for the extractMemoriesFromConversation function.
+ * - ExtractMemoriesFromConversationOutput - The return type for the extractMemoriesFromConversation function.
+ */
+
+import {ai} from '@/ai/genkit';
+import {z} from 'genkit';
+
+const ExtractMemoriesFromConversationInputSchema = z.object({
+  conversationText: z
+    .string()
+    .describe('The complete text of the conversation to extract memories from.'),
+});
+export type ExtractMemoriesFromConversationInput = z.infer<
+  typeof ExtractMemoriesFromConversationInputSchema
+>;
+
+const MemorySchema = z.object({
+  type: z.string().describe('The type of memory (fact, preference, commitment, person, place).'),
+  content: z.string().describe('The actual content of the memory.'),
+  relevance: z
+    .number()
+    .min(0)
+    .max(1)
+    .describe('A score indicating the relevance of the memory to the overall conversation.'),
+  sourceMessage: z
+    .string()
+    .optional()
+    .describe('The specific message from which this memory was extracted.'),
+});
+
+const ExtractMemoriesFromConversationOutputSchema = z.object({
+  memories: z.array(MemorySchema).describe('The extracted memories from the conversation.'),
+});
+export type ExtractMemoriesFromConversationOutput = z.infer<
+  typeof ExtractMemoriesFromConversationOutputSchema
+>;
+
+export async function extractMemoriesFromConversation(
+  input: ExtractMemoriesFromConversationInput
+): Promise<ExtractMemoriesFromConversationOutput> {
+  return extractMemoriesFromConversationFlow(input);
+}
+
+const prompt = ai.definePrompt({
+  name: 'extractMemoriesFromConversationPrompt',
+  input: {schema: ExtractMemoriesFromConversationInputSchema},
+  output: {schema: ExtractMemoriesFromConversationOutputSchema},
+  prompt: `You are an AI assistant designed to extract key memories from conversations.
+
+  Given the following conversation text, identify and extract relevant facts, preferences,
+  commitments, people, and places mentioned.  For each extracted memory, classify its type,
+  summarize its content, and assign a relevance score (0-1) based on its importance to the overall conversation.
+  Try to include a snippet from the original message as the source.
+
+  Conversation Text:
+  {{conversationText}}
+
+  Format your output as a JSON array of memories, each with 'type', 'content', 'relevance', and 'sourceMessage' fields.
+  Ensure that the output can be parsed by Javascript. Do not include any other text outside of the JSON array.
+
+  Example:
+  [
+    {
+      "type": "fact",
+      "content": "The user is planning a trip to Paris next week.",
+      "relevance": 0.8,
+      "sourceMessage": "I'm planning a trip to Paris next week."
+    },
+    {
+      "type": "preference",
+      "content": "The user prefers Italian food.",
+      "relevance": 0.6,
+      "sourceMessage": "I really like Italian food."
+    }
+  ]
+  `,
+});
+
+const extractMemoriesFromConversationFlow = ai.defineFlow(
+  {
+    name: 'extractMemoriesFromConversationFlow',
+    inputSchema: ExtractMemoriesFromConversationInputSchema,
+    outputSchema: ExtractMemoriesFromConversationOutputSchema,
+  },
+  async input => {
+    const {output} = await prompt(input);
+    return output!;
+  }
+);
