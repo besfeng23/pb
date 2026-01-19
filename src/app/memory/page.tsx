@@ -18,8 +18,8 @@ import {
   MapPin,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import type { Memory } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 const memoryTypes: Memory['type'][] = ['fact', 'preference', 'commitment', 'person', 'place'];
 
 const getMemoryIcon = (type: Memory['type']) => {
-  const iconProps = { className: 'h-5 w-5' };
+  const iconProps = { className: 'h-5 w-5 text-primary' };
   switch (type) {
     case 'fact':
       return <Lightbulb {...iconProps} />;
@@ -163,34 +163,40 @@ export default function MemoryPage() {
             {filteredMemories.map((memory) => (
               <Card
                 key={memory.id}
-                className="flex flex-col hover:shadow-lg transition-shadow"
+                className={cn(
+                  'flex flex-col transform-gpu transition-all duration-300 ease-out hover:scale-[1.02] hover:shadow-2xl',
+                  'dark:bg-gradient-to-br dark:from-card dark:to-background',
+                  'light:bg-gradient-to-br light:from-card light:to-muted/50'
+                )}
               >
-                <CardHeader>
-                  <CardTitle className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      {getMemoryIcon(memory.type)}
-                      <span className="capitalize text-lg font-semibold">{memory.type}</span>
-                    </div>
-                    <Badge variant="outline">Relevance: {memory.relevance}</Badge>
+                <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="flex items-center gap-3">
+                    {getMemoryIcon(memory.type)}
+                    <span className="capitalize text-lg font-semibold">{memory.type}</span>
                   </CardTitle>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="h-3 w-3" />
+                    <span>{formatTimestamp(memory.createdAt)}</span>
+                  </div>
                 </CardHeader>
-                <CardContent className="flex-grow space-y-4">
-                  <p className="text-muted-foreground">{memory.content}</p>
+                <CardContent className="flex-grow space-y-4 pt-2">
+                  <p className="text-foreground/90">{memory.content}</p>
                   {memory.sourceMessage && (
-                    <div className="text-xs text-muted-foreground/80 p-2 border rounded-md bg-accent/50">
-                      <p className="font-medium flex items-center gap-2">
-                        <FileText className="h-3 w-3" />
+                    <div className="text-xs text-muted-foreground/80 p-3 border-l-2 border-primary/50 bg-accent/50 rounded-r-md">
+                      <p className="font-medium flex items-center gap-2 text-foreground/80">
+                        <FileText className="h-4 w-4" />
                         Source
                       </p>
-                      <p className="italic">"{memory.sourceMessage}"</p>
+                      <p className="italic mt-1">"{memory.sourceMessage}"</p>
                     </div>
                   )}
                 </CardContent>
-                <CardFooter className="text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    <span>Created {formatTimestamp(memory.createdAt)}</span>
-                  </div>
+                <CardFooter className="flex-col items-start gap-2">
+                    <div className="flex justify-between w-full items-center">
+                        <span className="text-xs font-medium text-muted-foreground">Relevance</span>
+                        <span className="text-xs font-bold text-foreground">{(memory.relevance * 100).toFixed(0)}%</span>
+                    </div>
+                  <Progress value={memory.relevance * 100} className="h-2" />
                 </CardFooter>
               </Card>
             ))}
