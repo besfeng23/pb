@@ -18,12 +18,10 @@ import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import type { Thread } from '@/lib/types';
 
-// This is a placeholder for getting the current user's ID.
-// In a real app, you would get this from the session.
-const getUserId = () => '_anonymous_'; // Replace with actual user ID logic
-
-export async function createThread(agent: 'builder' | 'universe') {
-  const userId = getUserId();
+export async function createThread(agent: 'builder' | 'universe', userId: string) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
   const newThreadRef = await addDoc(collection(db, 'threads'), {
     userId,
     agent,
@@ -36,8 +34,10 @@ export async function createThread(agent: 'builder' | 'universe') {
   redirect(`/chat/${newThreadRef.id}`);
 }
 
-export async function renameThread(threadId: string, newName: string) {
-  const userId = getUserId();
+export async function renameThread(threadId: string, newName: string, userId: string) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
   const threadRef = doc(db, 'threads', threadId);
   
   // TODO: Add security rule to ensure user owns this thread
@@ -47,8 +47,10 @@ export async function renameThread(threadId: string, newName: string) {
   revalidatePath(`/chat/${threadId}`);
 }
 
-export async function deleteThread(threadId: string) {
-  const userId = getUserId();
+export async function deleteThread(threadId: string, userId: string) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
   
   // TODO: Add security rule to ensure user owns this thread
   const messagesQuery = query(collection(db, 'threads', threadId, 'messages'));
@@ -65,8 +67,10 @@ export async function deleteThread(threadId: string) {
   redirect('/');
 }
 
-export async function sendMessage(threadId: string, content: string) {
-    const userId = getUserId();
+export async function sendMessage(threadId: string, content: string, userId: string) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
     const messagesRef = collection(db, 'threads', threadId, 'messages');
 
     await addDoc(messagesRef, {
@@ -87,7 +91,7 @@ export async function sendMessage(threadId: string, content: string) {
         const aiResponse = await provideToolReasoningTransparency({ query: content });
 
         await addDoc(messagesRef, {
-            userId,
+            userId, // Associate AI message with user too
             role: 'assistant',
             content: aiResponse.response || 'Sorry, I could not generate a response.',
             createdAt: serverTimestamp(),
@@ -96,7 +100,7 @@ export async function sendMessage(threadId: string, content: string) {
     } catch (error) {
         console.error("AI Error:", error);
         await addDoc(messagesRef, {
-            userId,
+            userId, // Associate AI message with user too
             role: 'assistant',
             content: 'An error occurred while processing your request. Please try again.',
             createdAt: serverTimestamp(),

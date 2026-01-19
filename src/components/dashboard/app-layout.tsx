@@ -55,7 +55,7 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
     setIsLoading(true);
     const q = query(
       collection(db, 'threads'),
-      where('userId', '==', '_anonymous_'), // Replace with actual user ID
+      where('userId', '==', user.uid),
       where('agent', '==', agent),
       orderBy('updatedAt', 'desc')
     );
@@ -90,7 +90,7 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
             </TabsList>
           </Tabs>
           
-          <Button variant="outline" className="mt-4 w-full" onClick={() => createThread(agent)}>
+          <Button variant="outline" className="mt-4 w-full" onClick={() => user && createThread(agent, user.uid)}>
             <PlusCircle className="mr-2 h-4 w-4" /> New Thread
           </Button>
 

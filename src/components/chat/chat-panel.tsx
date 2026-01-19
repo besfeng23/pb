@@ -15,6 +15,7 @@ import { Loader2, Send } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useAuth } from '@/contexts/auth-context';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -27,6 +28,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   const [isSending, setIsSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -60,9 +62,17 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   }, [messages]);
 
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
+    if (!user) {
+      toast({
+        variant: 'destructive',
+        title: 'Authentication Error',
+        description: 'You must be logged in to send a message.',
+      });
+      return;
+    }
     setIsSending(true);
     try {
-      await sendMessage(threadId, values.content);
+      await sendMessage(threadId, values.content, user.uid);
       form.reset();
     } catch (error) {
       toast({
