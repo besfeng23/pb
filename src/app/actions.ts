@@ -14,6 +14,7 @@ import {
   orderBy,
   increment,
   arrayUnion,
+  limit,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 import { revalidatePath } from 'next/cache';
@@ -175,6 +176,84 @@ export async function sendMessage(threadId: string, content: string, userId: str
             // This is a background task, so we don't want to fail the whole request.
         }
     }
+}
+
+export async function regenerateResponse(threadId: string, userId: string) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
+
+  const messagesRef = collection(db, 'threads', threadId, 'messages');
+  // Get the last two messages
+  const q = query(messagesRef, orderBy('createdAt', 'desc'), limit(2));
+  const snapshot = await getDocs(q);
+
+  if (snapshot.docs.length === 0) {
+    throw new Error('No messages in this thread to regenerate from.');
+  }
+  
+  const lastMessageDoc = snapshot.docs[0];
+  const lastMessage = lastMessageDoc.data();
+  
+  let userPrompt: string | undefined;
+
+  // Case 1: Last message is assistant, second to last is user
+  if (lastMessage.role === 'assistant' && snapshot.docs.length > 1) {
+    const userMessageDoc = snapshot.docs[1];
+    if (userMessageDoc.data().role === 'user') {
+      userPrompt = userMessageDoc.data().content;
+      // Delete the assistant message so we can create a new one
+      await deleteDoc(lastMessageDoc.ref);
+    }
+  } 
+  // Case 2: Last message is a user message (assistant failed to generate one before)
+  else if (lastMessage.role === 'user') {
+    userPrompt = lastMessage.content;
+  }
+  // Case 3: Last message is an assistant error message
+  else if (lastMessage.role === 'assistant' && lastMessage.isError) {
+     if(snapshot.docs.length > 1) {
+        const userMessageDoc = snapshot.docs[1];
+        if (userMessageDoc.data().role === 'user') {
+          userPrompt = userMessageDoc.data().content;
+          await deleteDoc(lastMessageDoc.ref);
+        }
+     }
+  }
+
+  if (!userPrompt) {
+    throw new Error('Could not find a user prompt to regenerate from.');
+  }
+  
+  // Revalidate to show the deletion immediately
+  revalidatePath(`/chat/${threadId}`);
+
+  // Call the AI and add the new message
+  try {
+    const aiResponse = await provideToolReasoningTransparency({ query: userPrompt });
+    await addDoc(messagesRef, {
+        userId,
+        role: 'assistant',
+        content: aiResponse.response || 'Sorry, I could not generate a response.',
+        createdAt: serverTimestamp(),
+        toolUsages: aiResponse.toolUsages || [],
+    });
+  } catch (error) {
+    console.error("AI Error on regeneration:", error);
+    await addDoc(messagesRef, {
+        userId,
+        role: 'assistant',
+        content: 'An error occurred while regenerating the response. Please try again.',
+        createdAt: serverTimestamp(),
+        isError: true,
+    });
+  }
+
+  await updateDoc(doc(db, 'threads', threadId), {
+    updatedAt: serverTimestamp(),
+  });
+
+  revalidatePath(`/chat/${threadId}`);
 }
 
 export async function createCustomAgentAction(input: CreateCustomAgentInput, userId: string) {

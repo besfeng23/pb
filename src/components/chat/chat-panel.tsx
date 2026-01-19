@@ -11,8 +11,8 @@ import type { Message as MessageType, Thread } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem } from '@/components/ui/form';
-import { sendMessage } from '@/app/actions';
-import { Loader2, Send, Square } from 'lucide-react';
+import { sendMessage, regenerateResponse } from '@/app/actions';
+import { Loader2, Send, Square, Bot, BrainCircuit } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -26,6 +26,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   const [thread, setThread] = useState<Thread | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const { user } = useUser();
@@ -95,7 +96,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const onSubmit = async (values: z.infer<typeof formSchema>) => {
+  const onSubmit = async (values: z.infer<typeof formSchema>>) => {
     if (!user) {
       toast({
         variant: 'destructive',
@@ -119,6 +120,25 @@ export function ChatPanel({ threadId }: { threadId: string }) {
     }
   };
 
+  const handleRegenerate = async () => {
+    if (!user || isRegenerating || isSending) return;
+
+    setIsRegenerating(true);
+    try {
+      await regenerateResponse(threadId, user.uid);
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Error Regenerating',
+        description: error.message || 'Could not regenerate response.',
+      });
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+
   return (
     <div className="flex h-full flex-1 flex-col">
       <header className="border-b bg-card p-4">
@@ -130,10 +150,30 @@ export function ChatPanel({ threadId }: { threadId: string }) {
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
         ) : messages.length === 0 ? (
-          <div className="flex h-full items-center justify-center">
-            <p className="text-muted-foreground">
-              {thread ? "No messages yet. Start the conversation!" : "Select a thread to start chatting, or you don't have permission to view this one."}
-            </p>
+          <div className="flex h-full flex-col items-center justify-center text-center">
+            {thread ? (
+              <>
+                <div className="mb-4 rounded-full border bg-background p-4 shadow-sm">
+                  {thread.agent === 'builder' ? <Bot className="h-10 w-10 text-primary" /> : <BrainCircuit className="h-10 w-10 text-primary" />}
+                </div>
+                <h3 className="text-xl font-semibold">
+                  {thread.name}
+                </h3>
+                <p className="mt-2 text-muted-foreground">
+                  This is the beginning of your conversation with the {thread.agent} agent.
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Send a message to get started.
+                </p>
+              </>
+            ) : (
+              <div className="rounded-lg border-2 border-dashed border-muted-foreground/20 p-12">
+                <h3 className="text-xl font-semibold">No thread selected</h3>
+                <p className="mt-2 text-muted-foreground">
+                  Select a thread from the sidebar or create a new one.
+                </p>
+              </div>
+            )}
           </div>
         ) : (
           <div className="space-y-6" role="log" aria-live="polite">
@@ -147,7 +187,12 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                   exit={{ opacity: 0, y: -20 }}
                   transition={{ duration: 0.3 }}
                 >
-                  <Message message={message} />
+                  <Message
+                    message={message}
+                    isLastAssistantMessage={message.id === lastMessage?.id && lastMessage?.role === 'assistant'}
+                    onRegenerate={handleRegenerate}
+                    isRegenerating={isRegenerating}
+                  />
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -175,7 +220,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                         }
                       }}
                       {...field}
-                      disabled={!thread || isSending}
+                      disabled={!thread || isSending || isRegenerating}
                     />
                   </FormControl>
                 </FormItem>
@@ -187,7 +232,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                   <span className="sr-only">Generating...</span>
               </Button>
             ) : (
-              <Button type="submit" size="icon" disabled={!thread}>
+              <Button type="submit" size="icon" disabled={!thread || isRegenerating}>
                 <Send className="h-4 w-4" />
                 <span className="sr-only">Send</span>
               </Button>
