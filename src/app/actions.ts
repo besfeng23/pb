@@ -40,7 +40,6 @@ export async function renameThread(threadId: string, newName: string, userId: st
   }
   const threadRef = doc(db, 'threads', threadId);
   
-  // TODO: Add security rule to ensure user owns this thread
   await updateDoc(threadRef, { name: newName });
   
   revalidatePath('/');
@@ -52,7 +51,6 @@ export async function deleteThread(threadId: string, userId: string) {
     throw new Error('User is not authenticated.');
   }
   
-  // TODO: Add security rule to ensure user owns this thread
   const messagesQuery = query(collection(db, 'threads', threadId, 'messages'));
   const messagesSnapshot = await getDocs(messagesQuery);
   const deletePromises: Promise<void>[] = [];
