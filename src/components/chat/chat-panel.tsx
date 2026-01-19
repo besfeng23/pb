@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem } from '@/components/ui/form';
 import { sendMessage } from '@/app/actions';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Send, Square } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -164,11 +164,11 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 <FormItem className="flex-1">
                   <FormControl>
                     <Textarea
-                      placeholder="Type your message here..."
+                      placeholder={isSending ? "Assistant is thinking..." : "Type your message here..."}
                       className="resize-none"
                       rows={1}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
+                        if (e.key === 'Enter' && !e.shiftKey && !isSending) {
                           e.preventDefault();
                           form.handleSubmit(onSubmit)();
                         }
@@ -180,16 +180,26 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 </FormItem>
               )}
             />
-            <Button type="submit" size="icon" disabled={isSending || !thread}>
-              {isSending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
+            {isSending ? (
+              <Button variant="outline" size="icon" disabled>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span className="sr-only">Generating...</span>
+              </Button>
+            ) : (
+              <Button type="submit" size="icon" disabled={!thread}>
                 <Send className="h-4 w-4" />
-              )}
-              <span className="sr-only">Send</span>
-            </Button>
+                <span className="sr-only">Send</span>
+              </Button>
+            )}
           </form>
         </Form>
+        {isSending && (
+          <div className="mt-2 flex justify-center">
+              <Button variant="ghost" size="sm" className="text-muted-foreground" disabled title="Cancellation not yet implemented">
+                  <Square className="mr-2 h-3 w-3" /> Stop generating
+              </Button>
+          </div>
+        )}
       </div>
     </div>
   );
