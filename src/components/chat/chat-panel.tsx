@@ -1,11 +1,12 @@
+
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { collection, query, orderBy, onSnapshot, doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { collection, query, orderBy, onSnapshot, doc } from 'firebase/firestore';
+import { useFirestore, useUser } from '@/firebase';
 import type { Message as MessageType, Thread } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,7 +16,6 @@ import { Loader2, Send, Square } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useAuth } from '@/contexts/auth-context';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -28,7 +28,8 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   const [isSending, setIsSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user } = useUser();
+  const db = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -36,7 +37,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   });
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !db) {
       setIsLoading(false);
       setThread(null);
       setMessages([]);
@@ -88,7 +89,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
       unsubThread();
       unsubMessages();
     }
-  }, [threadId, user, toast]);
+  }, [threadId, user, toast, db]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

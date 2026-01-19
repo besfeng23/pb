@@ -1,14 +1,15 @@
+
 'use client';
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppLayout } from '@/components/dashboard/app-layout';
-import { useAuth } from '@/contexts/auth-context';
+import { useUser } from '@/firebase';
 import { ChatPanel } from '@/components/chat/chat-panel';
 import { Loader2 } from 'lucide-react';
 
 export default function ChatPage({ params }: { params: { id: string } }) {
-  const { user, loading } = useAuth();
+  const { user, loading } = useUser();
   const router = useRouter();
 
   useEffect(() => {

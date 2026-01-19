@@ -1,11 +1,11 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { collection, query, where, orderBy, onSnapshot, doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { useAuth } from '@/contexts/auth-context';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
+import { useFirestore, useUser, useAuthActions } from '@/firebase';
 import type { Thread } from '@/lib/types';
 import {
   Sidebar,
@@ -36,7 +36,6 @@ import {
   PlusCircle,
   Settings,
   User,
-  Bot,
   MessageSquare,
   Loader2,
   Plug,
@@ -49,7 +48,9 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
-  const { user, logout } = useAuth();
+  const { user } = useUser();
+  const { logout } = useAuthActions();
+  const db = useFirestore();
   const pathname = usePathname();
   const [agent, setAgent] = useState<'builder' | 'universe'>('builder');
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -62,6 +63,7 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
       setThreads([]);
       return;
     };
+    if (!db) return;
     setIsLoading(true);
     const q = query(
       collection(db, 'threads'),
@@ -86,7 +88,7 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
       setIsLoading(false);
     });
     return () => unsubscribe();
-  }, [user, agent, toast]);
+  }, [user, agent, toast, db]);
 
   return (
     <SidebarProvider>

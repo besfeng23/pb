@@ -1,3 +1,4 @@
+
 'use server';
 
 import {
@@ -14,11 +15,13 @@ import {
   increment,
   arrayUnion,
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { initializeFirebase } from '@/firebase';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import type { Thread } from '@/lib/types';
+
+const { db } = initializeFirebase();
 
 export async function createThread(agent: 'builder' | 'universe', userId: string) {
   if (!userId) {

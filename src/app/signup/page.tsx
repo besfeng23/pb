@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect } from 'react';
@@ -5,13 +6,13 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AuthForm } from '@/components/auth/auth-form';
-import { useAuth } from '@/contexts/auth-context';
+import { useUser } from '@/firebase';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { Loader2 } from 'lucide-react';
 import { PandoraBoxIcon } from '@/components/icons';
 
 export default function SignUpPage() {
-  const { user, loading } = useAuth();
+  const { user, loading } = useUser();
   const router = useRouter();
 
   useEffect(() => {
@@ -37,8 +38,8 @@ export default function SignUpPage() {
           <Image
             src={authBg.imageUrl}
             alt={authBg.description}
-            layout="fill"
-            objectFit="cover"
+            fill
+            style={{objectFit: 'cover'}}
             data-ai-hint={authBg.imageHint}
           />
         )}

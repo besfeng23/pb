@@ -1,16 +1,17 @@
+
 'use client';
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { AppLayout } from '@/components/dashboard/app-layout';
-import { useAuth } from '@/contexts/auth-context';
+import { useUser } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Loader2, PlusCircle, Bot, BrainCircuit, Search, History } from 'lucide-react';
 import { createThread } from '@/app/actions';
 
 export default function DashboardPage() {
-  const { user, loading } = useAuth();
+  const { user, loading } = useUser();
   const router = useRouter();
 
   useEffect(() => {
