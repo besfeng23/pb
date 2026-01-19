@@ -43,15 +43,21 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { createThread } from '@/app/actions';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
   const { user, logout } = useAuth();
   const [agent, setAgent] = useState<'builder' | 'universe'>('builder');
   const [threads, setThreads] = useState<Thread[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const { toast } = useToast();
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setIsLoading(false);
+      setThreads([]);
+      return;
+    };
     setIsLoading(true);
     const q = query(
       collection(db, 'threads'),
@@ -66,9 +72,17 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
       });
       setThreads(fetchedThreads);
       setIsLoading(false);
+    }, (error) => {
+      console.error("AppLayout snapshot listener error:", error);
+      toast({
+        variant: 'destructive',
+        title: 'Error loading threads',
+        description: 'Could not load threads due to a permissions issue.',
+      });
+      setIsLoading(false);
     });
     return () => unsubscribe();
-  }, [user, agent]);
+  }, [user, agent, toast]);
 
   return (
     <SidebarProvider>

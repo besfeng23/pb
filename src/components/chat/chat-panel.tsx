@@ -36,26 +36,54 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   });
 
   useEffect(() => {
-    const fetchThread = async () => {
-      const threadDoc = await getDoc(doc(db, 'threads', threadId));
-      if (threadDoc.exists()) {
-        setThread({ id: threadDoc.id, ...threadDoc.data() } as Thread);
-      }
-    };
-    fetchThread();
-
-    const q = query(collection(db, 'threads', threadId, 'messages'), orderBy('createdAt'));
-    const unsubscribe = onSnapshot(q, (querySnapshot) => {
-      const msgs: MessageType[] = [];
-      querySnapshot.forEach((doc) => {
-        msgs.push({ id: doc.id, ...doc.data() } as MessageType);
-      });
-      setMessages(msgs);
+    if (!user) {
       setIsLoading(false);
+      setThread(null);
+      setMessages([]);
+      return;
+    }
+
+    setIsLoading(true);
+
+    const threadDocRef = doc(db, 'threads', threadId);
+    
+    getDoc(threadDocRef).then(threadDoc => {
+      if (threadDoc.exists() && threadDoc.data().userId === user.uid) {
+        setThread({ id: threadDoc.id, ...threadDoc.data() } as Thread);
+      } else {
+        setThread(null);
+        setMessages([]);
+        toast({
+            variant: 'destructive',
+            title: 'Access Denied',
+            description: "You don't have permission to view this thread.",
+        });
+      }
     });
 
+    const q = query(collection(db, 'threads', threadId, 'messages'), orderBy('createdAt'));
+    const unsubscribe = onSnapshot(q, 
+      (querySnapshot) => {
+        const msgs: MessageType[] = [];
+        querySnapshot.forEach((doc) => {
+          msgs.push({ id: doc.id, ...doc.data() } as MessageType);
+        });
+        setMessages(msgs);
+        setIsLoading(false);
+      },
+      (error) => {
+        console.error("ChatPanel snapshot listener error:", error);
+        toast({
+            variant: 'destructive',
+            title: 'Error loading messages',
+            description: 'Could not load messages due to a permissions issue.',
+        });
+        setIsLoading(false);
+      }
+    );
+
     return () => unsubscribe();
-  }, [threadId]);
+  }, [threadId, user, toast]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -98,7 +126,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         ) : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <p className="text-muted-foreground">
-              No messages yet. Start the conversation!
+              {thread ? "No messages yet. Start the conversation!" : "Select a thread to start chatting, or you don't have permission to view this one."}
             </p>
           </div>
         ) : (
@@ -141,12 +169,13 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                         }
                       }}
                       {...field}
+                      disabled={!thread || isSending}
                     />
                   </FormControl>
                 </FormItem>
               )}
             />
-            <Button type="submit" size="icon" disabled={isSending}>
+            <Button type="submit" size="icon" disabled={isSending || !thread}>
               {isSending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
