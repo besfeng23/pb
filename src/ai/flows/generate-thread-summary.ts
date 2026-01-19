@@ -32,6 +32,14 @@ const prompt = ai.definePrompt({
   input: {schema: GenerateThreadSummaryInputSchema},
   output: {schema: GenerateThreadSummaryOutputSchema},
   prompt: `You are an expert summarizer of chat threads. Please provide a concise summary of the following conversation:\n\n{% raw %}{{#each messages}}\n{{this}}\n{% endraw %}{{#endeach}}\n\nSummary: `,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const generateThreadSummaryFlow = ai.defineFlow(

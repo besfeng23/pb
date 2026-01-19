@@ -1,5 +1,19 @@
 import { Timestamp } from 'firebase/firestore';
 
+export interface ChangeHistoryItem {
+  timestamp: Timestamp;
+  userId: string;
+  action: string;
+  changes?: Record<string, any>;
+}
+
+export interface ToolUsage {
+  toolName: string;
+  input: any;
+  output: any;
+  citation?: string;
+}
+
 export interface Thread {
   id: string;
   name: string;
@@ -7,6 +21,8 @@ export interface Thread {
   userId: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  version: number;
+  history?: ChangeHistoryItem[];
 }
 
 export interface Message {
@@ -14,6 +30,9 @@ export interface Message {
   role: 'user' | 'assistant';
   content: string;
   createdAt: Timestamp;
+  updatedAt?: Timestamp;
   isError?: boolean;
-  toolUsages?: any[];
+  confidence?: number;
+  toolUsages?: ToolUsage[];
+  history?: ChangeHistoryItem[];
 }

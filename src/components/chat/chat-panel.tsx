@@ -47,22 +47,24 @@ export function ChatPanel({ threadId }: { threadId: string }) {
 
     const threadDocRef = doc(db, 'threads', threadId);
     
-    getDoc(threadDocRef).then(threadDoc => {
+    const unsubThread = onSnapshot(threadDocRef, (threadDoc) => {
       if (threadDoc.exists() && threadDoc.data().userId === user.uid) {
         setThread({ id: threadDoc.id, ...threadDoc.data() } as Thread);
       } else {
         setThread(null);
         setMessages([]);
-        toast({
-            variant: 'destructive',
-            title: 'Access Denied',
-            description: "You don't have permission to view this thread.",
-        });
+        if (threadDoc.exists()) {
+          toast({
+              variant: 'destructive',
+              title: 'Access Denied',
+              description: "You don't have permission to view this thread.",
+          });
+        }
       }
     });
 
     const q = query(collection(db, 'threads', threadId, 'messages'), orderBy('createdAt'));
-    const unsubscribe = onSnapshot(q, 
+    const unsubMessages = onSnapshot(q, 
       (querySnapshot) => {
         const msgs: MessageType[] = [];
         querySnapshot.forEach((doc) => {
@@ -82,7 +84,10 @@ export function ChatPanel({ threadId }: { threadId: string }) {
       }
     );
 
-    return () => unsubscribe();
+    return () => {
+      unsubThread();
+      unsubMessages();
+    }
   }, [threadId, user, toast]);
 
   useEffect(() => {
@@ -130,7 +135,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-6" role="log" aria-live="polite">
             <AnimatePresence>
               {messages.map((message, index) => (
                 <motion.div

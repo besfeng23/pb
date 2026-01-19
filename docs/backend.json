@@ -22,9 +22,14 @@
         "agent": { "type": "string", "enum": ["builder", "universe"] },
         "name": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "number" },
+        "history": {
+          "type": "array",
+          "items": { "$ref": "#/entities/ChangeHistoryItem" }
+        }
       },
-      "required": ["userId", "agent", "name", "createdAt", "updatedAt"]
+      "required": ["userId", "agent", "name", "createdAt", "updatedAt", "version"]
     },
     "Message": {
       "title": "Message",
@@ -35,10 +40,43 @@
         "role": { "type": "string", "enum": ["user", "assistant"] },
         "content": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
         "isError": { "type": "boolean" },
-        "toolUsages": { "type": "array" }
+        "confidence": { "type": "number" },
+        "toolUsages": {
+          "type": "array",
+          "items": { "$ref": "#/entities/ToolUsage" }
+        },
+        "history": {
+          "type": "array",
+          "items": { "$ref": "#/entities/ChangeHistoryItem" }
+        }
       },
       "required": ["userId", "role", "content", "createdAt"]
+    },
+    "ToolUsage": {
+      "title": "Tool Usage",
+      "description": "Represents a single tool usage by an agent.",
+      "type": "object",
+      "properties": {
+        "toolName": { "type": "string" },
+        "input": { "type": "object" },
+        "output": { "type": "object" },
+        "citation": { "type": "string" }
+      },
+      "required": ["toolName", "input", "output"]
+    },
+    "ChangeHistoryItem": {
+      "title": "Change History Item",
+      "description": "An entry in the change history of a document.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "changes": { "type": "object" }
+      },
+      "required": ["timestamp", "userId", "action"]
     }
   },
   "auth": {

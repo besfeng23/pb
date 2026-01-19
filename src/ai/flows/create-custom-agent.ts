@@ -49,6 +49,14 @@ const prompt = ai.definePrompt({
   Create a new agent with the given name, description, and settings.  Return the new agent's ID and a confirmation message.
   Isolate the new agent's namespace and vector collection.
 `,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const createCustomAgentFlow = ai.defineFlow(

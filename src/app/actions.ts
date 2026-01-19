@@ -11,6 +11,8 @@ import {
   updateDoc,
   deleteDoc,
   orderBy,
+  increment,
+  arrayUnion,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { revalidatePath } from 'next/cache';
@@ -22,13 +24,23 @@ export async function createThread(agent: 'builder' | 'universe', userId: string
   if (!userId) {
     throw new Error('User is not authenticated.');
   }
-  const newThreadRef = await addDoc(collection(db, 'threads'), {
+
+  const now = new Date();
+  const threadData = {
     userId,
     agent,
     name: 'New Thread',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+    version: 1,
+    history: [{
+      action: 'create',
+      userId,
+      timestamp: now,
+    }]
+  };
+
+  const newThreadRef = await addDoc(collection(db, 'threads'), threadData);
   
   revalidatePath('/');
   redirect(`/chat/${newThreadRef.id}`);
@@ -39,8 +51,19 @@ export async function renameThread(threadId: string, newName: string, userId: st
     throw new Error('User is not authenticated.');
   }
   const threadRef = doc(db, 'threads', threadId);
+  const now = new Date();
   
-  await updateDoc(threadRef, { name: newName });
+  await updateDoc(threadRef, { 
+    name: newName,
+    version: increment(1),
+    updatedAt: serverTimestamp(),
+    history: arrayUnion({
+      action: 'rename',
+      userId,
+      timestamp: now,
+      changes: { name: newName }
+    })
+  });
   
   revalidatePath('/');
   revalidatePath(`/chat/${threadId}`);

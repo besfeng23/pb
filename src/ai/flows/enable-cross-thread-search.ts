@@ -76,6 +76,14 @@ const crossThreadSearchPrompt = ai.definePrompt({
 
   Return the results in the following JSON format:
   {{json results=[{threadId: string, messageId: string, agent: string, content: string, createdAt: string}]}}`,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const crossThreadSearchFlow = ai.defineFlow({
@@ -94,4 +102,3 @@ const crossThreadSearchFlow = ai.defineFlow({
 export async function crossThreadSearch(input: CrossThreadSearchInput): Promise<CrossThreadSearchOutput> {
   return crossThreadSearchFlow(input);
 }
-

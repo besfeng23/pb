@@ -44,6 +44,14 @@ Knowledge Pack Content: {{{knowledgePackContent}}}
 
 Please confirm that the knowledge pack has been successfully created and provide a confirmation message to the user.
 `,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const curateKnowledgePacksFlow = ai.defineFlow(

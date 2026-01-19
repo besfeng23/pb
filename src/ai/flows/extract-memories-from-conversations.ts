@@ -79,6 +79,14 @@ const prompt = ai.definePrompt({
     }
   ]
   `,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const extractMemoriesFromConversationFlow = ai.defineFlow(

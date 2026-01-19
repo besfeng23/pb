@@ -34,6 +34,14 @@ const webRetrievalWithCitationsPrompt = ai.definePrompt({
   input: {schema: WebRetrievalWithCitationsInputSchema},
   output: {schema: WebRetrievalWithCitationsOutputSchema},
   prompt: `Answer the following question using web retrieval and provide citations for your answer.\n\nQuestion: {{{query}}}`,
+  config: {
+    safetySettings: [
+      {
+        category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
+        threshold: 'BLOCK_ONLY_HIGH',
+      },
+    ],
+  },
 });
 
 const webRetrievalWithCitationsFlow = ai.defineFlow(
