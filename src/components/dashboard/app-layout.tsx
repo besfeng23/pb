@@ -73,6 +73,8 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 export function AppLayout({ children, threadId }: { children: React.ReactNode; threadId?: string }) {
   const { user } = useUser();
@@ -120,13 +122,12 @@ export function AppLayout({ children, threadId }: { children: React.ReactNode; t
       setThreads(fetchedThreads);
       setIsLoading(false);
     }, (error) => {
-      console.error("AppLayout snapshot listener error:", error);
-      toast({
-        variant: 'destructive',
-        title: 'Error loading threads',
-        description: 'Could not load threads due to a permissions issue.',
-      });
-      setIsLoading(false);
+        const permissionError = new FirestorePermissionError({
+            path: 'threads',
+            operation: 'list'
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
+        setIsLoading(false);
     });
     return () => unsubscribe();
   }, [user, agent, toast, db]);

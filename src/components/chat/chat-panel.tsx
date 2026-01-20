@@ -17,6 +17,8 @@ import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PandoraBoxIcon } from '@/components/icons';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -64,6 +66,12 @@ export function ChatPanel({ threadId }: { threadId: string }) {
           });
         }
       }
+    }, (error) => {
+        const permissionError = new FirestorePermissionError({
+            path: threadDocRef.path,
+            operation: 'get'
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
     });
 
     const q = query(collection(db, 'threads', threadId, 'messages'), orderBy('createdAt'));
@@ -77,12 +85,11 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         setIsLoading(false);
       },
       (error) => {
-        console.error("ChatPanel snapshot listener error:", error);
-        toast({
-            variant: 'destructive',
-            title: 'Error loading messages',
-            description: 'Could not load messages due to a permissions issue.',
-        });
+        const permissionError = new FirestorePermissionError({
+            path: `threads/${threadId}/messages`,
+            operation: 'list'
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
         setIsLoading(false);
       }
     );

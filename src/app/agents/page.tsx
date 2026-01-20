@@ -24,6 +24,8 @@ import { createCustomAgentAction } from '@/app/actions';
 import { useUser, useFirestore } from '@/firebase';
 import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
 import type { CustomAgent } from '@/lib/types';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 const agentSchema = z.object({
   agentName: z.string().min(3, { message: 'Agent name must be at least 3 characters.' }),
@@ -69,12 +71,11 @@ export default function AgentsPage() {
         setAgents(fetchedAgents);
         setIsLoadingAgents(false);
     }, (error) => {
-        console.error("Error fetching agents:", error);
-        toast({
-            variant: 'destructive',
-            title: 'Error fetching agents',
-            description: 'Could not load your custom agents.',
-        });
+        const permissionError = new FirestorePermissionError({
+            path: `users/${user.uid}/agents`,
+            operation: 'list'
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
         setIsLoadingAgents(false);
     });
 

@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
@@ -23,6 +24,8 @@ import { Progress } from '@/components/ui/progress';
 import type { Memory } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 const memoryTypes: Memory['type'][] = ['fact', 'preference', 'commitment', 'person', 'place'];
 
@@ -75,7 +78,11 @@ export default function MemoryPage() {
         setLoading(false);
       },
       (error) => {
-        console.error('Error fetching memories:', error);
+        const permissionError = new FirestorePermissionError({
+            path: `users/${user.uid}/memories`,
+            operation: 'list'
+        } satisfies SecurityRuleContext);
+        errorEmitter.emit('permission-error', permissionError);
         setLoading(false);
       }
     );
