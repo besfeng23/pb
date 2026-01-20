@@ -1,7 +1,7 @@
 import type { Message as MessageType } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { User, Bot, Cog, RefreshCw, Loader2 } from 'lucide-react';
+import { User, Bot, Cog, RefreshCw, Loader2, Globe } from 'lucide-react';
 import {
   Accordion,
   AccordionContent,
@@ -74,7 +74,24 @@ export function Message({
                   </AccordionTrigger>
                   <AccordionContent>
                     <div className="space-y-4 p-2 bg-background/50 rounded-md mt-1">
-                      {message.toolUsages.map((tool, index) => (
+                      {message.toolUsages.map((tool, index) => {
+                        if (tool.toolName === 'web_retrieval') {
+                            return (
+                                <div key={index} className="text-xs border-t border-border pt-3 first:border-t-0 first:pt-0">
+                                    <p className="font-semibold text-foreground text-sm mb-2 flex items-center gap-2"><Globe className="h-4 w-4" /> Web Results</p>
+                                    <div className="mt-1 space-y-2">
+                                        {(tool.output as any[]).map((citation: any, idx) => (
+                                            <div key={idx} className="p-2 bg-muted/50 rounded-md">
+                                                <a href={citation.source} target="_blank" rel="noopener noreferrer" className="text-primary font-medium hover:underline block truncate text-sm">{citation.title}</a>
+                                                <p className="text-muted-foreground text-xs mt-1">{citation.source}</p>
+                                                <p className="mt-2 text-foreground/90 italic">"{citation.snippet}"</p>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )
+                        }
+                        return (
                         <div key={index} className="text-xs border-t border-border pt-3 first:border-t-0 first:pt-0">
                           <p className="font-semibold text-foreground text-sm mb-2">{tool.toolName}</p>
                           <div className="mt-1 space-y-3 p-2 bg-muted/50 rounded-md">
@@ -88,7 +105,7 @@ export function Message({
                             </div>
                           </div>
                         </div>
-                      ))}
+                      )})}
                     </div>
                   </AccordionContent>
                 </AccordionItem>

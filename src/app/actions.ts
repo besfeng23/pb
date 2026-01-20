@@ -24,7 +24,8 @@ import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
 import { type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
-import type { Thread, Memory, CustomAgent } from '@/lib/types';
+import type { Thread, Memory, CustomAgent, ToolUsage } from '@/lib/types';
+import { webRetrievalWithCitations } from '@/ai/flows/implement-web-retrieval-with-citations';
 
 const { db } = initializeFirebase();
 
@@ -127,8 +128,9 @@ export async function sendMessage(threadId: string, content: string, userId: str
         }]
     });
 
+    const threadRef = doc(db, 'threads', threadId);
     // 2. Update thread timestamp
-    await updateDoc(doc(db, 'threads', threadId), {
+    await updateDoc(threadRef, {
         updatedAt: serverTimestamp(),
     });
 
@@ -136,48 +138,59 @@ export async function sendMessage(threadId: string, content: string, userId: str
     revalidatePath(`/chat/${threadId}`);
     
     // 4. Call AI for response
-    let aiResponseContent: string | undefined;
-    try {
-        const aiResponse = await provideToolReasoningTransparency({ query: content });
-        aiResponseContent = aiResponse.response;
+    const threadDoc = await getDoc(threadRef);
+    if (!threadDoc.exists() || threadDoc.data().userId !== userId) {
+        throw new Error('Thread not found or permission denied.');
+    }
+    const thread = threadDoc.data() as Omit<Thread, 'id'>;
 
-        await addDoc(messagesRef, {
-            userId, // Associate AI message with user too
-            role: 'assistant',
-            content: aiResponseContent || 'Sorry, I could not generate a response.',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            toolUsages: aiResponse.toolUsages || [],
-            version: 1,
-            history: [{
-                action: 'create',
-                userId,
-                timestamp: new Date(),
-            }]
-        });
+    let aiResponseContent: string | undefined;
+    let toolUsages: ToolUsage[] = [];
+    let isError = false;
+
+    try {
+        if (thread.agent === 'universe') {
+            const response = await webRetrievalWithCitations({ query: content });
+            aiResponseContent = response.answer;
+            if (response.citations && response.citations.length > 0) {
+                toolUsages.push({
+                    toolName: 'web_retrieval',
+                    input: { query: content },
+                    output: response.citations,
+                });
+            }
+        } else { // builder agent
+            const aiResponse = await provideToolReasoningTransparency({ query: content });
+            aiResponseContent = aiResponse.response;
+            toolUsages = aiResponse.toolUsages || [];
+        }
     } catch (error) {
         console.error("AI Error:", error);
-        await addDoc(messagesRef, {
-            userId,
-            role: 'assistant',
-            content: 'An error occurred while processing your request. Please try again.',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            isError: true,
-            version: 1,
-            history: [{
-                action: 'create',
-                userId,
-                timestamp: new Date(),
-            }]
-        });
+        aiResponseContent = 'An error occurred while processing your request. Please try again.';
+        isError = true;
     }
+
+    await addDoc(messagesRef, {
+        userId,
+        role: 'assistant',
+        content: aiResponseContent || 'Sorry, I could not generate a response.',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        toolUsages,
+        isError,
+        version: 1,
+        history: [{
+            action: 'create',
+            userId,
+            timestamp: new Date(),
+        }]
+    });
     
     // 5. Revalidate chat to show AI message
     revalidatePath(`/chat/${threadId}`);
 
     // 6. Extract and save memories in the background if AI response was successful
-    if (aiResponseContent) {
+    if (aiResponseContent && !isError) {
         const conversationText = `User: ${content}\nAssistant: ${aiResponseContent}`;
         try {
             const { memories } = await extractMemoriesFromConversation({ conversationText });
@@ -218,6 +231,7 @@ export async function regenerateResponse(threadId: string, userId: string) {
     throw new Error('User is not authenticated.');
   }
 
+  const threadRef = doc(db, 'threads', threadId);
   const messagesRef = collection(db, 'threads', threadId, 'messages');
   // Get the last messages to find the user's prompt
   const q = query(messagesRef, orderBy('createdAt', 'desc'), limit(2));
@@ -264,40 +278,66 @@ export async function regenerateResponse(threadId: string, userId: string) {
   // Revalidate to show the deletion immediately (if any)
   revalidatePath(`/chat/${threadId}`);
 
-  // Call the AI and add the new message
-  try {
-    const aiResponse = await provideToolReasoningTransparency({ query: userPrompt });
-    await addDoc(messagesRef, {
-        userId,
-        role: 'assistant',
-        content: aiResponse.response || 'Sorry, I could not generate a response.',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        toolUsages: aiResponse.toolUsages || [],
-        version: 1,
-        history: [{
-            action: 'create',
+    const threadDoc = await getDoc(threadRef);
+    if (!threadDoc.exists() || threadDoc.data().userId !== userId) {
+        throw new Error('Thread not found or permission denied.');
+    }
+    const thread = threadDoc.data() as Omit<Thread, 'id'>;
+
+    let aiResponseContent: string | undefined;
+    let toolUsages: ToolUsage[] = [];
+    let isError = false;
+
+    try {
+        if (thread.agent === 'universe') {
+            const response = await webRetrievalWithCitations({ query: userPrompt });
+            aiResponseContent = response.answer;
+            if (response.citations && response.citations.length > 0) {
+                toolUsages.push({
+                    toolName: 'web_retrieval',
+                    input: { query: userPrompt },
+                    output: response.citations,
+                });
+            }
+        } else { // builder agent
+            const aiResponse = await provideToolReasoningTransparency({ query: userPrompt });
+            aiResponseContent = aiResponse.response;
+            toolUsages = aiResponse.toolUsages || [];
+        }
+
+        await addDoc(messagesRef, {
             userId,
-            timestamp: new Date(),
-        }]
-    });
-  } catch (error) {
-    console.error("AI Error on regeneration:", error);
-    await addDoc(messagesRef, {
-        userId,
-        role: 'assistant',
-        content: 'An error occurred while regenerating the response. Please try again.',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        isError: true,
-        version: 1,
-        history: [{
-            action: 'create',
+            role: 'assistant',
+            content: aiResponseContent || 'Sorry, I could not generate a response.',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            toolUsages,
+            isError,
+            version: 1,
+            history: [{
+                action: 'create',
+                userId,
+                timestamp: new Date(),
+            }]
+        });
+
+    } catch (error) {
+        console.error("AI Error on regeneration:", error);
+        await addDoc(messagesRef, {
             userId,
-            timestamp: new Date(),
-        }]
-    });
-  }
+            role: 'assistant',
+            content: 'An error occurred while regenerating the response. Please try again.',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            isError: true,
+            version: 1,
+            history: [{
+                action: 'create',
+                userId,
+                timestamp: new Date(),
+            }]
+        });
+    }
 
   // Update the thread's timestamp
   await updateDoc(doc(db, 'threads', threadId), {
