@@ -15,6 +15,8 @@ import {
   increment,
   arrayUnion,
   limit,
+  getDoc,
+  setDoc,
 } from 'firebase/firestore';
 import { initializeFirebase } from '@/firebase';
 import { revalidatePath } from 'next/cache';
@@ -293,4 +295,53 @@ export async function createCustomAgentAction(input: CreateCustomAgentInput, use
         agentId: newAgentRef.id,
         message: `Agent "${agentName}" created successfully.`,
     };
+}
+
+export async function connectDataSource(
+  userId: string,
+  connectorId: string,
+  metadata?: Record<string, any>
+) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
+
+  const connectorRef = doc(db, 'users', userId, 'connectors', connectorId);
+  const existingDoc = await getDoc(connectorRef);
+
+  const dataToSet: any = {
+    userId,
+    status: 'connected',
+    updatedAt: serverTimestamp(),
+  };
+
+  if (metadata) {
+    dataToSet.metadata = metadata;
+  }
+
+  if (!existingDoc.exists()) {
+    dataToSet.createdAt = serverTimestamp();
+  }
+
+  await setDoc(connectorRef, dataToSet, { merge: true });
+  revalidatePath('/connectors');
+}
+
+export async function disconnectDataSource(userId: string, connectorId: string) {
+  if (!userId) {
+    throw new Error('User is not authenticated.');
+  }
+
+  const connectorRef = doc(db, 'users', userId, 'connectors', connectorId);
+  
+  if (!(await getDoc(connectorRef)).exists()) {
+    return;
+  }
+
+  await updateDoc(connectorRef, {
+    status: 'disconnected',
+    updatedAt: serverTimestamp(),
+  });
+
+  revalidatePath('/connectors');
 }

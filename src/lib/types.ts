@@ -63,3 +63,14 @@ export interface CustomAgent {
   updatedAt: Timestamp;
   version: number;
 }
+
+export interface UserConnector {
+  id: string;
+  userId: string;
+  status: 'connected' | 'error' | 'disconnected';
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+  metadata?: {
+    url?: string;
+  };
+}
