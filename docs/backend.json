@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "UserProfile": {
@@ -56,7 +57,7 @@
           "items": { "$ref": "#/entities/ChangeHistoryItem" }
         }
       },
-      "required": ["userId", "role", "content", "createdAt"]
+      "required": ["userId", "role", "content", "createdAt", "history"]
     },
     "ToolUsage": {
       "title": "Tool Usage",
@@ -157,9 +158,13 @@
         "domainConstraints": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
-        "version": { "type": "number" }
+        "version": { "type": "number" },
+        "history": {
+          "type": "array",
+          "items": { "$ref": "#/entities/ChangeHistoryItem" }
+        }
       },
-      "required": ["userId", "agentName", "description", "createdAt", "updatedAt", "version"]
+      "required": ["userId", "agentName", "description", "createdAt", "updatedAt", "version", "history"]
     },
     "UserConnector": {
       "title": "User Connector",

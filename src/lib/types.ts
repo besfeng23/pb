@@ -1,3 +1,4 @@
+
 import { Timestamp } from 'firebase/firestore';
 
 export interface ChangeHistoryItem {
@@ -34,7 +35,7 @@ export interface Message {
   isError?: boolean;
   confidence?: number;
   toolUsages?: ToolUsage[];
-  history?: ChangeHistoryItem[];
+  history: ChangeHistoryItem[];
 }
 
 export interface Memory {
@@ -62,6 +63,7 @@ export interface CustomAgent {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   version: number;
+  history: ChangeHistoryItem[];
 }
 
 export interface UserConnector {

@@ -108,6 +108,11 @@ export async function sendMessage(threadId: string, content: string, userId: str
         role: 'user',
         content,
         createdAt: serverTimestamp(),
+        history: [{
+            action: 'create',
+            userId,
+            timestamp: new Date(),
+        }]
     });
 
     // 2. Update thread timestamp
@@ -130,6 +135,11 @@ export async function sendMessage(threadId: string, content: string, userId: str
             content: aiResponseContent || 'Sorry, I could not generate a response.',
             createdAt: serverTimestamp(),
             toolUsages: aiResponse.toolUsages || [],
+            history: [{
+                action: 'create',
+                userId,
+                timestamp: new Date(),
+            }]
         });
     } catch (error) {
         console.error("AI Error:", error);
@@ -139,6 +149,11 @@ export async function sendMessage(threadId: string, content: string, userId: str
             content: 'An error occurred while processing your request. Please try again.',
             createdAt: serverTimestamp(),
             isError: true,
+            history: [{
+                action: 'create',
+                userId,
+                timestamp: new Date(),
+            }]
         });
     }
     
@@ -242,6 +257,11 @@ export async function regenerateResponse(threadId: string, userId: string) {
         content: aiResponse.response || 'Sorry, I could not generate a response.',
         createdAt: serverTimestamp(),
         toolUsages: aiResponse.toolUsages || [],
+        history: [{
+            action: 'create',
+            userId,
+            timestamp: new Date(),
+        }]
     });
   } catch (error) {
     console.error("AI Error on regeneration:", error);
@@ -251,6 +271,11 @@ export async function regenerateResponse(threadId: string, userId: string) {
         content: 'An error occurred while regenerating the response. Please try again.',
         createdAt: serverTimestamp(),
         isError: true,
+        history: [{
+            action: 'create',
+            userId,
+            timestamp: new Date(),
+        }]
     });
   }
 
@@ -283,7 +308,12 @@ export async function createCustomAgentAction(input: CreateCustomAgentInput, use
         domainConstraints: domainConstraints || '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        version: 1
+        version: 1,
+        history: [{
+            action: 'create',
+            userId,
+            timestamp: new Date(),
+        }]
     };
 
     const agentsColRef = collection(db, 'users', userId, 'agents');
