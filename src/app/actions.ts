@@ -386,6 +386,20 @@ export async function deleteCustomAgentAction(agentId: string, userId: string) {
     revalidatePath('/agents');
 }
 
+export async function deleteMemoryAction(memoryId: string, userId: string) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
+    const memoryRef = doc(db, 'users', userId, 'memories', memoryId);
+    const memoryDoc = await getDoc(memoryRef);
+    if (!memoryDoc.exists() || memoryDoc.data().userId !== userId) {
+        throw new Error('Permission denied or memory not found.');
+    }
+
+    await deleteDoc(memoryRef);
+    revalidatePath('/memory');
+}
+
 export async function connectDataSource(
   userId: string,
   connectorId: string,

@@ -17,15 +17,35 @@ import {
   CheckCircle,
   User as UserIcon,
   MapPin,
+  MoreVertical,
+  Trash2,
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import type { Memory } from '@/lib/types';
 import { formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { useToast } from '@/hooks/use-toast';
+import { deleteMemoryAction } from '@/app/actions';
 
 const memoryTypes: Memory['type'][] = ['fact', 'preference', 'commitment', 'person', 'place'];
 
@@ -54,6 +74,10 @@ export default function MemoryPage() {
   const [memories, setMemories] = useState<Memory[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState<Memory['type'] | 'all'>('all');
+  const { toast } = useToast();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
+  const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null);
 
   useEffect(() => {
     if (!userLoading && !user) {
@@ -97,6 +121,36 @@ export default function MemoryPage() {
     return memories.filter((memory) => memory.type === activeFilter);
   }, [memories, activeFilter]);
 
+  const formatTimestamp = (timestamp: Timestamp | Date) => {
+    if (!timestamp) return 'N/A';
+    const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
+    return formatDistanceToNow(date, { addSuffix: true });
+  };
+
+  const openDeleteDialog = (memory: Memory) => {
+    setSelectedMemory(memory);
+    setDeleteAlertOpen(true);
+  };
+
+  const handleDelete = async () => {
+    if (!selectedMemory || !user) return;
+    setIsSubmitting(true);
+    try {
+      await deleteMemoryAction(selectedMemory.id, user.uid);
+      toast({ title: 'Memory Deleted' });
+      setDeleteAlertOpen(false);
+      setSelectedMemory(null);
+    } catch (error: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Error Deleting Memory',
+        description: error.message,
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   if (userLoading || loading || !user) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
@@ -105,11 +159,6 @@ export default function MemoryPage() {
     );
   }
 
-  const formatTimestamp = (timestamp: Timestamp | Date) => {
-    if (!timestamp) return 'N/A';
-    const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
-    return formatDistanceToNow(date, { addSuffix: true });
-  };
 
   return (
     <AppLayout>
@@ -176,17 +225,33 @@ export default function MemoryPage() {
                   'light:bg-gradient-to-br light:from-card light:to-muted/50'
                 )}
               >
-                <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-                  <CardTitle className="flex items-center gap-3">
-                    {getMemoryIcon(memory.type)}
-                    <span className="capitalize text-lg font-semibold">{memory.type}</span>
-                  </CardTitle>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Clock className="h-3 w-3" />
-                    <span>{formatTimestamp(memory.createdAt)}</span>
-                  </div>
+                <CardHeader className="flex flex-row items-start justify-between">
+                    <div className="space-y-1.5">
+                        <CardTitle className="flex items-center gap-3 text-lg">
+                            {getMemoryIcon(memory.type)}
+                            <span className="capitalize">{memory.type}</span>
+                        </CardTitle>
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground pl-1">
+                            <Clock className="h-3 w-3" />
+                            <span>{formatTimestamp(memory.createdAt)}</span>
+                        </div>
+                    </div>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0">
+                                <MoreVertical className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => openDeleteDialog(memory)} className="text-destructive">
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </CardHeader>
-                <CardContent className="flex-grow space-y-4 pt-2">
+
+                <CardContent className="flex-grow space-y-4">
                   <p className="text-foreground/90">{memory.content}</p>
                   {memory.sourceMessageId && (
                     <div className="text-xs text-muted-foreground/80 p-3 border-l-2 border-primary/50 bg-accent/50 rounded-r-md">
@@ -219,6 +284,30 @@ export default function MemoryPage() {
           </div>
         )}
       </div>
+
+       <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. This will permanently delete the memory:
+                        <span className="font-bold block mt-2 text-foreground">"{selectedMemory?.content}"</span>.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => setSelectedMemory(null)}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction 
+                        onClick={handleDelete} 
+                        disabled={isSubmitting}
+                        className={buttonVariants({ variant: "destructive" })}
+                    >
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Delete Memory
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
     </AppLayout>
   );
 }
