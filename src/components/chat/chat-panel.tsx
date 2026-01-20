@@ -4,13 +4,12 @@ import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { collection, query, orderBy, onSnapshot, doc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import { useFirestore, useUser } from '@/firebase';
 import type { Message as MessageType, Thread } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem } from '@/components/ui/form';
-import { sendMessage, regenerateResponse } from '@/app/actions';
 import { Loader2, Send, Square, Bot, BrainCircuit } from 'lucide-react';
 import { Message } from './message';
 import { useToast } from '@/hooks/use-toast';
@@ -25,6 +24,7 @@ const formSchema = z.object({
 
 export function ChatPanel({ threadId }: { threadId: string }) {
   const [messages, setMessages] = useState<MessageType[]>([]);
+  const [streamingMessage, setStreamingMessage] = useState<MessageType | null>(null);
   const [thread, setThread] = useState<Thread | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
@@ -101,26 +101,71 @@ export function ChatPanel({ threadId }: { threadId: string }) {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [messages, streamingMessage]);
 
-  const onSubmit = async (values: z.infer<typeof formSchema>) => {
-    if (!user) {
+  const handleStream = async (response: Response) => {
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+
+    setStreamingMessage({
+        id: 'assistant-streaming',
+        role: 'assistant',
+        content: '',
+        createdAt: new Date() as any, // Temp value
+        history: [],
+    });
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        setStreamingMessage(prev => ({ ...prev!, content: prev!.content + chunk }));
+    }
+
+    setStreamingMessage(null); // Stream finished, onSnapshot will provide the final message
+  };
+
+  const onSubmit = async (values: z.infer<typeof formSchema>>) => {
+    if (!user || !thread) {
       toast({
         variant: 'destructive',
         title: 'Authentication Error',
-        description: 'You must be logged in to send a message.',
+        description: 'You must be logged in and in a valid thread to send a message.',
       });
       return;
     }
     setIsSending(true);
+    form.reset();
+
     try {
-      await sendMessage(threadId, values.content, user.uid);
-      form.reset();
-    } catch (error) {
+      const token = await user.getIdToken();
+      
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/chat`, {
+          method: 'POST',
+          headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+              message: values.content,
+              threadId: thread.id,
+              agentId: thread.agent,
+          })
+      });
+
+      if (!response.ok) {
+          throw new Error((await response.text()) || 'Failed to send message.');
+      }
+
+      if (response.body) {
+        await handleStream(response);
+      }
+    } catch (error: any) {
+      setStreamingMessage(null);
       toast({
         variant: 'destructive',
         title: 'Error',
-        description: 'Failed to send message. Please try again.',
+        description: error.message || 'Failed to send message. Please try again.',
       });
     } finally {
       setIsSending(false);
@@ -128,19 +173,53 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   };
 
   const handleRegenerate = async () => {
-    if (!user || isRegenerating || isSending) return;
+    if (!user || !thread || isRegenerating || isSending) return;
 
     setIsRegenerating(true);
     try {
-      await regenerateResponse(threadId, user.uid);
+        const lastUserMessage = [...messages].filter(m => m.role === 'user').pop();
+        const lastAssistantMessage = [...messages].filter(m => m.role === 'assistant').pop();
+
+        if (!lastUserMessage) {
+            throw new Error('No user message to regenerate from.');
+        }
+        
+        if (lastAssistantMessage) {
+            await deleteDoc(doc(db, 'threads', threadId, 'messages', lastAssistantMessage.id));
+        }
+
+        const token = await user.getIdToken();
+
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/chat`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                message: lastUserMessage.content,
+                threadId: thread.id,
+                agentId: thread.agent,
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error((await response.text()) || 'Failed to regenerate response.');
+        }
+
+        if (response.body) {
+            await handleStream(response);
+        }
+
     } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Error Regenerating',
-        description: error.message || 'Could not regenerate response.',
-      });
+        setStreamingMessage(null);
+        toast({
+            variant: 'destructive',
+            title: 'Error Regenerating',
+            description: error.message || 'Could not regenerate response.',
+        });
     } finally {
-      setIsRegenerating(false);
+        setIsRegenerating(false);
     }
   };
 
@@ -156,7 +235,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
           <div className="flex h-full items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && !streamingMessage ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             {thread ? (
               <>
@@ -190,9 +269,9 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         ) : (
           <div className="space-y-6" role="log" aria-live="polite">
             <AnimatePresence>
-              {messages.map((message, index) => (
+              {messages.map((message) => (
                 <motion.div
-                  key={message.id || index}
+                  key={message.id}
                   layout
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -208,6 +287,23 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 </motion.div>
               ))}
             </AnimatePresence>
+            {streamingMessage && (
+                 <motion.div
+                    key={streamingMessage.id}
+                    layout
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    transition={{ duration: 0.3 }}
+                >
+                    <Message
+                        message={streamingMessage}
+                        isLastAssistantMessage={true}
+                        onRegenerate={handleRegenerate}
+                        isRegenerating={isRegenerating}
+                    />
+                </motion.div>
+            )}
             <div ref={messagesEndRef} />
           </div>
         )}
@@ -222,11 +318,11 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 <FormItem className="flex-1">
                   <FormControl>
                     <Textarea
-                      placeholder={isSending ? "Assistant is thinking..." : "Type your message here..."}
+                      placeholder={isSending || isRegenerating ? "Assistant is thinking..." : "Type your message here..."}
                       className="resize-none"
                       rows={1}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey && !isSending) {
+                        if (e.key === 'Enter' && !e.shiftKey && !isSending && !isRegenerating) {
                           e.preventDefault();
                           form.handleSubmit(onSubmit)();
                         }
@@ -238,22 +334,22 @@ export function ChatPanel({ threadId }: { threadId: string }) {
                 </FormItem>
               )}
             />
-            {isSending ? (
+            {isSending || isRegenerating ? (
               <Button variant="outline" size="icon" disabled>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span className="sr-only">Generating...</span>
               </Button>
             ) : (
-              <Button type="submit" size="icon" disabled={!thread || isRegenerating}>
+              <Button type="submit" size="icon" disabled={!thread}>
                 <Send className="h-4 w-4" />
                 <span className="sr-only">Send</span>
               </Button>
             )}
           </form>
         </Form>
-        {isSending && (
+        {(isSending || isRegenerating) && (
           <div className="mt-2 flex justify-center">
-              <Button variant="destructive" size="sm" onClick={() => setIsSending(false)}>
+              <Button variant="destructive" size="sm" onClick={() => window.location.reload() /* A simple way to stop generation */}>
                   <Square className="mr-2 h-3 w-3" /> Stop generating
                   <span className="sr-only">Stop generating</span>
               </Button>
