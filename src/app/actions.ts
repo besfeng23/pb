@@ -24,7 +24,7 @@ import { redirect } from 'next/navigation';
 import { provideToolReasoningTransparency } from '@/ai/flows/provide-tool-reasoning-transparency';
 import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
 import { type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
-import type { Thread, Memory } from '@/lib/types';
+import type { Thread, Memory, CustomAgent } from '@/lib/types';
 
 const { db } = initializeFirebase();
 
@@ -82,6 +82,12 @@ export async function deleteThread(threadId: string, userId: string) {
     throw new Error('User is not authenticated.');
   }
   
+  const threadRef = doc(db, 'threads', threadId);
+  const threadDoc = await getDoc(threadRef);
+  if (!threadDoc.exists() || threadDoc.data().userId !== userId) {
+    throw new Error('Permission denied.');
+  }
+
   const messagesQuery = query(collection(db, 'threads', threadId, 'messages'));
   const messagesSnapshot = await getDocs(messagesQuery);
   const deletePromises: Promise<void>[] = [];
@@ -90,10 +96,13 @@ export async function deleteThread(threadId: string, userId: string) {
   });
   
   await Promise.all(deletePromises);
-  await deleteDoc(doc(db, 'threads', threadId));
+  await deleteDoc(threadRef);
 
   revalidatePath('/');
-  redirect('/');
+  revalidatePath(`/chat/${threadId}`);
+  if (threadId === new URL(process.env.NEXT_PUBLIC_URL || '').pathname.split('/').pop()) {
+      redirect('/');
+  }
 }
 
 export async function sendMessage(threadId: string, content: string, userId: string) {
@@ -101,6 +110,7 @@ export async function sendMessage(threadId: string, content: string, userId: str
         throw new Error('User is not authenticated.');
     }
     const messagesRef = collection(db, 'threads', threadId, 'messages');
+    const now = new Date();
 
     // 1. Add user message
     await addDoc(messagesRef, {
@@ -108,10 +118,12 @@ export async function sendMessage(threadId: string, content: string, userId: str
         role: 'user',
         content,
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        version: 1,
         history: [{
             action: 'create',
             userId,
-            timestamp: new Date(),
+            timestamp: now,
         }]
     });
 
@@ -134,7 +146,9 @@ export async function sendMessage(threadId: string, content: string, userId: str
             role: 'assistant',
             content: aiResponseContent || 'Sorry, I could not generate a response.',
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
             toolUsages: aiResponse.toolUsages || [],
+            version: 1,
             history: [{
                 action: 'create',
                 userId,
@@ -148,7 +162,9 @@ export async function sendMessage(threadId: string, content: string, userId: str
             role: 'assistant',
             content: 'An error occurred while processing your request. Please try again.',
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
             isError: true,
+            version: 1,
             history: [{
                 action: 'create',
                 userId,
@@ -170,7 +186,7 @@ export async function sendMessage(threadId: string, content: string, userId: str
                 const memoriesColRef = collection(db, 'users', userId, 'memories');
                 const memoryPromises = memories.map((memory) => {
                     const { sourceMessage, ...restOfMemory } = memory;
-                    const memoryData = {
+                    const memoryData: Omit<Memory, 'id'> = {
                         ...restOfMemory,
                         sourceMessageId: sourceMessage,
                         userId,
@@ -256,7 +272,9 @@ export async function regenerateResponse(threadId: string, userId: string) {
         role: 'assistant',
         content: aiResponse.response || 'Sorry, I could not generate a response.',
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
         toolUsages: aiResponse.toolUsages || [],
+        version: 1,
         history: [{
             action: 'create',
             userId,
@@ -270,7 +288,9 @@ export async function regenerateResponse(threadId: string, userId: string) {
         role: 'assistant',
         content: 'An error occurred while regenerating the response. Please try again.',
         createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
         isError: true,
+        version: 1,
         history: [{
             action: 'create',
             userId,
@@ -299,7 +319,7 @@ export async function createCustomAgentAction(input: CreateCustomAgentInput, use
         throw new Error('Agent name and description are required.');
     }
     
-    const agentData = {
+    const agentData: Omit<CustomAgent, 'id'> = {
         userId,
         agentName,
         description,
@@ -325,6 +345,45 @@ export async function createCustomAgentAction(input: CreateCustomAgentInput, use
         agentId: newAgentRef.id,
         message: `Agent "${agentName}" created successfully.`,
     };
+}
+
+export async function updateCustomAgentAction(agentId: string, data: Partial<Omit<CustomAgent, 'id' | 'userId' | 'createdAt' | 'history'>>, userId: string) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
+    const agentRef = doc(db, 'users', userId, 'agents', agentId);
+    const agentDoc = await getDoc(agentRef);
+    if (!agentDoc.exists() || agentDoc.data().userId !== userId) {
+        throw new Error('Permission denied or agent not found.');
+    }
+    
+    await updateDoc(agentRef, {
+        ...data,
+        version: increment(1),
+        updatedAt: serverTimestamp(),
+        history: arrayUnion({
+            action: 'update',
+            userId,
+            timestamp: new Date(),
+            changes: data
+        })
+    });
+
+    revalidatePath('/agents');
+}
+
+export async function deleteCustomAgentAction(agentId: string, userId: string) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
+    const agentRef = doc(db, 'users', userId, 'agents', agentId);
+    const agentDoc = await getDoc(agentRef);
+    if (!agentDoc.exists() || agentDoc.data().userId !== userId) {
+        throw new Error('Permission denied or agent not found.');
+    }
+
+    await deleteDoc(agentRef);
+    revalidatePath('/agents');
 }
 
 export async function connectDataSource(

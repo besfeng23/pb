@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AppLayout } from '@/components/dashboard/app-layout';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardHeader,
@@ -19,13 +19,41 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Plus, Bot } from 'lucide-react';
-import { createCustomAgentAction } from '@/app/actions';
+import { Loader2, Plus, Bot, MoreVertical, Edit, Trash2 } from 'lucide-react';
+import {
+    createCustomAgentAction,
+    updateCustomAgentAction,
+    deleteCustomAgentAction,
+} from '@/app/actions';
 import { useUser, useFirestore } from '@/firebase';
 import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
 import type { CustomAgent } from '@/lib/types';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+    DialogClose
+} from '@/components/ui/dialog';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const agentSchema = z.object({
   agentName: z.string().min(3, { message: 'Agent name must be at least 3 characters.' }),
@@ -39,11 +67,15 @@ type AgentFormValues = z.infer<typeof agentSchema>;
 
 export default function AgentsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [agents, setAgents] = useState<CustomAgent[]>([]);
+  const [isLoadingAgents, setIsLoadingAgents] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
+  const [selectedAgent, setSelectedAgent] = useState<CustomAgent | null>(null);
+
   const { toast } = useToast();
   const { user } = useUser();
   const db = useFirestore();
-  const [agents, setAgents] = useState<CustomAgent[]>([]);
-  const [isLoadingAgents, setIsLoadingAgents] = useState(true);
 
   const form = useForm<AgentFormValues>({
     resolver: zodResolver(agentSchema),
@@ -80,7 +112,28 @@ export default function AgentsPage() {
     });
 
     return () => unsubscribe();
-}, [user, db, toast]);
+}, [user, db]);
+
+useEffect(() => {
+    if (selectedAgent) {
+        form.reset({
+            agentName: selectedAgent.agentName,
+            description: selectedAgent.description,
+            systemPrompt: selectedAgent.systemPrompt,
+            behaviorRules: selectedAgent.behaviorRules,
+            domainConstraints: selectedAgent.domainConstraints,
+        });
+    } else {
+        form.reset({
+            agentName: '',
+            description: '',
+            systemPrompt: '',
+            behaviorRules: '',
+            domainConstraints: '',
+        });
+    }
+}, [selectedAgent, form]);
+
 
   const onSubmit = async (values: AgentFormValues) => {
     setIsSubmitting(true);
@@ -88,31 +141,72 @@ export default function AgentsPage() {
         toast({
             variant: 'destructive',
             title: 'Not Authenticated',
-            description: 'You must be logged in to create an agent.',
+            description: 'You must be logged in.',
         });
         setIsSubmitting(false);
         return;
     }
     try {
-      const result = await createCustomAgentAction({
-        ...values,
-        templateName: 'custom', // Use a default template name
-      }, user.uid);
-      toast({
-        title: 'Agent Created',
-        description: result.message,
-      });
+      if (selectedAgent) {
+        // Update existing agent
+        await updateCustomAgentAction(selectedAgent.id, values, user.uid);
+        toast({ title: 'Agent Updated', description: `"${values.agentName}" has been updated.`});
+      } else {
+        // Create new agent
+        const result = await createCustomAgentAction({
+            ...values,
+            templateName: 'custom', 
+          }, user.uid);
+          toast({
+            title: 'Agent Created',
+            description: result.message,
+          });
+      }
+      
+      setDialogOpen(false);
+      setSelectedAgent(null);
       form.reset();
     } catch (error: any) {
       toast({
         variant: 'destructive',
-        title: 'Error Creating Agent',
+        title: selectedAgent ? 'Error Updating Agent' : 'Error Creating Agent',
         description: error.message || 'An unknown error occurred.',
       });
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const handleDelete = async () => {
+    if (!selectedAgent || !user) return;
+    setIsSubmitting(true);
+    try {
+        await deleteCustomAgentAction(selectedAgent.id, user.uid);
+        toast({ title: 'Agent Deleted', description: `"${selectedAgent.agentName}" has been deleted.` });
+        setDeleteAlertOpen(false);
+        setSelectedAgent(null);
+    } catch (error: any) {
+        toast({ variant: 'destructive', title: 'Error Deleting Agent', description: error.message });
+    } finally {
+        setIsSubmitting(false);
+    }
+  }
+
+  const openCreateDialog = () => {
+    setSelectedAgent(null);
+    form.reset();
+    setDialogOpen(true);
+  }
+
+  const openEditDialog = (agent: CustomAgent) => {
+    setSelectedAgent(agent);
+    setDialogOpen(true);
+  }
+  
+  const openDeleteDialog = (agent: CustomAgent) => {
+    setSelectedAgent(agent);
+    setDeleteAlertOpen(true);
+  }
 
   return (
     <AppLayout>
@@ -127,54 +221,85 @@ export default function AgentsPage() {
               Create and manage your own specialized AI agents.
             </p>
           </div>
+          <Button onClick={openCreateDialog}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Agent
+          </Button>
         </div>
 
-        <div className="space-y-6">
-            <Card>
-                <CardHeader>
-                    <CardTitle>Your Agents</CardTitle>
-                    <CardDescription>
-                        Here are the custom agents you've created.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {isLoadingAgents ? (
-                        <div className="flex justify-center p-8">
-                            <Loader2 className="h-8 w-8 animate-spin" />
-                        </div>
-                    ) : agents.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/20 py-16 text-center">
-                            <Bot className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                            <h3 className="text-xl font-semibold tracking-tight">You haven't created any agents yet</h3>
-                            <p className="mt-2 text-muted-foreground">
-                                Use the form below to create your first custom agent.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                            {agents.map((agent) => (
-                                <Card key={agent.id}>
-                                    <CardHeader>
+        <Card>
+            <CardHeader>
+                <CardTitle>Your Agents</CardTitle>
+                <CardDescription>
+                    Here are the custom agents you've created.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                {isLoadingAgents ? (
+                    <div className="flex justify-center p-8">
+                        <Loader2 className="h-8 w-8 animate-spin" />
+                    </div>
+                ) : agents.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/20 py-16 text-center">
+                        <Bot className="h-12 w-12 text-muted-foreground/50 mb-4" />
+                        <h3 className="text-xl font-semibold tracking-tight">You haven't created any agents yet</h3>
+                        <p className="mt-2 text-muted-foreground">
+                            Click "Create Agent" to build your first custom agent.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {agents.map((agent) => (
+                            <Card key={agent.id} className="flex flex-col">
+                                <CardHeader className="flex-row items-start justify-between">
+                                    <div className="space-y-1.5">
                                         <CardTitle className="text-lg">{agent.agentName}</CardTitle>
                                         <CardDescription>{agent.description}</CardDescription>
-                                    </CardHeader>
-                                </Card>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+                                    </div>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8 flex-shrink-0">
+                                                <MoreVertical className="h-4 w-4" />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end">
+                                            <DropdownMenuItem onSelect={() => openEditDialog(agent)}>
+                                                <Edit className="mr-2 h-4 w-4" />
+                                                Edit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem onSelect={() => openDeleteDialog(agent)} className="text-destructive">
+                                                <Trash2 className="mr-2 h-4 w-4" />
+                                                Delete
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </CardHeader>
+                                <CardContent className="flex-grow">
+                                  {/* Can add more details here later */}
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                )}
+            </CardContent>
+        </Card>
 
-            <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Create a New Agent</CardTitle>
+      </div>
+
+        <Dialog open={dialogOpen} onOpenChange={(open) => {
+            if (!open) setSelectedAgent(null);
+            setDialogOpen(open);
+        }}>
+            <DialogContent className="sm:max-w-[625px]">
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)}>
+                        <DialogHeader>
+                            <DialogTitle>{selectedAgent ? 'Edit Agent' : 'Create a New Agent'}</DialogTitle>
                             <CardDescription>
-                            Define the personality, rules, and constraints for your new agent.
+                            {selectedAgent ? 'Modify the details for your agent.' : 'Define the personality, rules, and constraints for your new agent.'}
                             </CardDescription>
-                        </CardHeader>
-                        <CardContent className="space-y-6">
+                        </DialogHeader>
+                        <div className="grid gap-6 py-6">
                             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                                 <FormField
                                     control={form.control}
@@ -255,22 +380,48 @@ export default function AgentsPage() {
                                     </FormItem>
                                 )}
                             />
-                        </CardContent>
-                        <CardFooter>
+                        </div>
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">Cancel</Button>
+                            </DialogClose>
                             <Button type="submit" disabled={isSubmitting}>
                                 {isSubmitting ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                 ) : (
                                 <Plus className="mr-2 h-4 w-4" />
                                 )}
-                                Create Agent
+                                {selectedAgent ? 'Save Changes' : 'Create Agent'}
                             </Button>
-                        </CardFooter>
-                    </Card>
-                </form>
-            </Form>
-        </div>
-      </div>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+        
+        <AlertDialog open={deleteAlertOpen} onOpenChange={setDeleteAlertOpen}>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. This will permanently delete the agent 
+                        <span className="font-bold">"{selectedAgent?.agentName}"</span>.
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel onClick={() => setSelectedAgent(null)}>Cancel</AlertDialogCancel>
+                    <AlertDialogAction 
+                        onClick={handleDelete} 
+                        disabled={isSubmitting}
+                        className={buttonVariants({ variant: "destructive" })}
+                    >
+                        {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Delete Agent
+                    </AlertDialogAction>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
+
     </AppLayout>
   );
 }
