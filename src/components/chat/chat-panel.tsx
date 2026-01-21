@@ -18,8 +18,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PandoraBoxIcon } from '@/components/icons';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
-import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
-import { saveMemoriesAction } from '@/app/actions';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -231,7 +229,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   };
 
   const handleExtractMemories = async () => {
-    if (!user || isExtracting || messages.length === 0) return;
+    if (!user || !thread || isExtracting || messages.length === 0) return;
 
     setIsExtracting(true);
     toast({ title: 'Extracting memories...', description: 'Your agent is reviewing the conversation.' });
@@ -240,24 +238,32 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         const conversationText = messages
             .map(m => `${m.role}: ${m.content}`)
             .join('\n\n');
-
-        const result = await extractMemoriesFromConversation({ conversationText });
         
-        if (result.memories && result.memories.length > 0) {
-            const saveResult = await saveMemoriesAction(result.memories, user.uid);
-            if (saveResult?.success) {
-                toast({
-                    title: 'Memories Learned',
-                    description: `${saveResult.count} new memories were saved.`,
-                });
-            } else {
-                toast({
-                    title: 'No new memories found',
-                    description: 'The agent did not find any new key information to save.',
-                });
-            }
+        const token = await user.getIdToken();
+
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/memory`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ conversation: conversationText, threadId: thread.id })
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.message || 'Failed to extract memories.');
+        }
+
+        const result = await response.json();
+
+        if (result.count > 0) {
+            toast({
+                title: 'Memories Learned',
+                description: `${result.count} new memories were saved.`,
+            });
         } else {
-             toast({
+            toast({
                 title: 'No new memories found',
                 description: 'The agent did not find any new key information to save.',
             });
