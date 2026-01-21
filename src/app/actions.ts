@@ -21,6 +21,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
 import type { CustomAgent, Memory } from '@/lib/types';
+import { type ExtractMemoriesFromConversationOutput } from '@/ai/flows/extract-memories-from-conversations';
 
 const { db } = initializeFirebase();
 
@@ -240,4 +241,45 @@ export async function disconnectDataSource(userId: string, connectorId: string) 
   });
 
   revalidatePath('/connectors');
+}
+
+
+export async function saveMemoriesAction(
+    memories: ExtractMemoriesFromConversationOutput['memories'],
+    userId: string
+) {
+    if (!userId) {
+        throw new Error('User is not authenticated.');
+    }
+    if (!memories || memories.length === 0) {
+        return { message: 'No memories to save.' };
+    }
+
+    const now = new Date();
+    const memoriesCollectionRef = collection(db, 'users', userId, 'memories');
+
+    const promises = memories.map(memory => {
+        const memoryData: Omit<Memory, 'id'> = {
+            userId,
+            type: memory.type as Memory['type'],
+            content: memory.content,
+            relevance: memory.relevance,
+            confidence: memory.confidence,
+            sourceMessageId: memory.sourceMessage || '',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            version: 1,
+            history: [{
+                action: 'create',
+                userId,
+                timestamp: now,
+            }]
+        };
+        return addDoc(memoriesCollectionRef, memoryData);
+    });
+
+    await Promise.all(promises);
+    revalidatePath('/memory');
+    
+    return { success: true, count: memories.length };
 }

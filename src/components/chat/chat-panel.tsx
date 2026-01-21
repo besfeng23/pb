@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
@@ -17,6 +18,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { PandoraBoxIcon } from '@/components/icons';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
+import { extractMemoriesFromConversation } from '@/ai/flows/extract-memories-from-conversations';
+import { saveMemoriesAction } from '@/app/actions';
 
 const formSchema = z.object({
   content: z.string().min(1, 'Message cannot be empty.'),
@@ -29,6 +32,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isExtracting, setIsExtracting] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
   const { user } = useUser();
@@ -139,6 +143,12 @@ export function ChatPanel({ threadId }: { threadId: string }) {
 
     try {
       const token = await user.getIdToken();
+      const agentId = thread.agent;
+      const messagePayload: any = {
+        message: values.content,
+        threadId: thread.id,
+        agentId,
+      };
       
       const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/chat`, {
           method: 'POST',
@@ -146,11 +156,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`
           },
-          body: JSON.stringify({
-              message: values.content,
-              threadId: thread.id,
-              agentId: thread.agent,
-          })
+          body: JSON.stringify(messagePayload)
       });
 
       if (!response.ok) {
@@ -189,6 +195,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
         }
 
         const token = await user.getIdToken();
+        const agentId = thread.agent;
 
         const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/chat`, {
             method: 'POST',
@@ -199,7 +206,7 @@ export function ChatPanel({ threadId }: { threadId: string }) {
             body: JSON.stringify({
                 message: lastUserMessage.content,
                 threadId: thread.id,
-                agentId: thread.agent,
+                agentId: agentId,
             })
         });
 
@@ -223,12 +230,66 @@ export function ChatPanel({ threadId }: { threadId: string }) {
     }
   };
 
+  const handleExtractMemories = async () => {
+    if (!user || isExtracting || messages.length === 0) return;
+
+    setIsExtracting(true);
+    toast({ title: 'Extracting memories...', description: 'Your agent is reviewing the conversation.' });
+
+    try {
+        const conversationText = messages
+            .map(m => `${m.role}: ${m.content}`)
+            .join('\n\n');
+
+        const result = await extractMemoriesFromConversation({ conversationText });
+        
+        if (result.memories && result.memories.length > 0) {
+            const saveResult = await saveMemoriesAction(result.memories, user.uid);
+            if (saveResult?.success) {
+                toast({
+                    title: 'Memories Learned',
+                    description: `${saveResult.count} new memories were saved.`,
+                });
+            } else {
+                toast({
+                    title: 'No new memories found',
+                    description: 'The agent did not find any new key information to save.',
+                });
+            }
+        } else {
+             toast({
+                title: 'No new memories found',
+                description: 'The agent did not find any new key information to save.',
+            });
+        }
+    } catch (error: any) {
+        toast({
+            variant: 'destructive',
+            title: 'Memory Extraction Failed',
+            description: error.message || 'Could not extract memories from this conversation.',
+        });
+    } finally {
+        setIsExtracting(false);
+    }
+  }
+
+
   const lastMessage = messages.length > 0 ? messages[messages.length - 1] : null;
 
   return (
     <div className="flex h-full flex-1 flex-col">
-      <header className="border-b bg-card p-4">
+      <header className="border-b bg-card p-4 flex justify-between items-center">
         <h2 className="font-headline text-lg font-semibold">{thread?.name || 'Chat'}</h2>
+        {thread && (
+            <Button onClick={handleExtractMemories} disabled={isExtracting || messages.length === 0} variant="outline" size="sm">
+                {isExtracting ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                    <BrainCircuit className="mr-2 h-4 w-4" />
+                )}
+                Learn from Conversation
+            </Button>
+        )}
       </header>
       <div className="flex-1 overflow-y-auto p-4 md:p-6">
         {isLoading ? (
