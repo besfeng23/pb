@@ -13,23 +13,14 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  CardFooter,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Plus, Bot, MoreVertical, Edit, Trash2 } from 'lucide-react';
-import {
-    createCustomAgentAction,
-    updateCustomAgentAction,
-    deleteCustomAgentAction,
-} from '@/app/actions';
-import { useUser, useFirestore } from '@/firebase';
-import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
+import { useUser } from '@/firebase';
 import type { CustomAgent } from '@/lib/types';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -72,10 +63,10 @@ export default function AgentsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteAlertOpen, setDeleteAlertOpen] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState<CustomAgent | null>(null);
+  const [refreshCounter, setRefreshCounter] = useState(0);
 
   const { toast } = useToast();
   const { user } = useUser();
-  const db = useFirestore();
 
   const form = useForm<AgentFormValues>({
     resolver: zodResolver(agentSchema),
@@ -89,30 +80,35 @@ export default function AgentsPage() {
   });
 
   useEffect(() => {
-    if (!user || !db) {
+    if (!user) {
         setIsLoadingAgents(false);
+        setAgents([]);
         return;
-    };
-    setIsLoadingAgents(true);
-    const q = query(collection(db, 'users', user.uid, 'agents'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-        const fetchedAgents: CustomAgent[] = [];
-        snapshot.forEach((doc) => {
-            fetchedAgents.push({ id: doc.id, ...doc.data() } as CustomAgent);
-        });
-        setAgents(fetchedAgents);
-        setIsLoadingAgents(false);
-    }, (error) => {
-        const permissionError = new FirestorePermissionError({
-            path: `users/${user.uid}/agents`,
-            operation: 'list'
-        } satisfies SecurityRuleContext);
-        errorEmitter.emit('permission-error', permissionError);
-        setIsLoadingAgents(false);
-    });
+    }
 
-    return () => unsubscribe();
-}, [user, db]);
+    const getAgents = async () => {
+        setIsLoadingAgents(true);
+        try {
+            const token = await user.getIdToken();
+            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/agents`, {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({ message: 'Failed to fetch agents.' }));
+                throw new Error(errorData.message);
+            };
+            const data = await response.json();
+            setAgents(data);
+        } catch (error: any) {
+            toast({ variant: 'destructive', title: 'Error fetching agents', description: error.message });
+            setAgents([]);
+        } finally {
+            setIsLoadingAgents(false);
+        }
+    };
+
+    getAgents();
+  }, [user, toast, refreshCounter]);
 
 useEffect(() => {
     if (selectedAgent) {
@@ -147,25 +143,37 @@ useEffect(() => {
         return;
     }
     try {
-      if (selectedAgent) {
-        // Update existing agent
-        await updateCustomAgentAction(selectedAgent.id, values, user.uid);
-        toast({ title: 'Agent Updated', description: `"${values.agentName}" has been updated.`});
-      } else {
-        // Create new agent
-        const result = await createCustomAgentAction({
-            ...values,
-            templateName: 'custom', 
-          }, user.uid);
-          toast({
-            title: 'Agent Created',
-            description: result.message,
-          });
-      }
+        const token = await user.getIdToken();
+        const url = selectedAgent
+            ? `${process.env.NEXT_PUBLIC_API_URL}/api/agents/${selectedAgent.id}`
+            : `${process.env.NEXT_PUBLIC_API_URL}/api/agents`;
+        const method = selectedAgent ? 'PUT' : 'POST';
+
+        const response = await fetch(url, {
+            method,
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`,
+            },
+            body: JSON.stringify({ ...values, templateName: 'custom' }),
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'An unknown error occurred.' }));
+            throw new Error(errorData.message);
+        }
+
+        const result = await response.json();
+
+        toast({
+            title: selectedAgent ? 'Agent Updated' : 'Agent Created',
+            description: result.message || `"${values.agentName}" has been successfully saved.`,
+        });
       
       setDialogOpen(false);
       setSelectedAgent(null);
       form.reset();
+      setRefreshCounter(c => c + 1);
     } catch (error: any) {
       toast({
         variant: 'destructive',
@@ -181,10 +189,23 @@ useEffect(() => {
     if (!selectedAgent || !user) return;
     setIsSubmitting(true);
     try {
-        await deleteCustomAgentAction(selectedAgent.id, user.uid);
+        const token = await user.getIdToken();
+        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/agents/${selectedAgent.id}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${token}`,
+            },
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({ message: 'An unknown error occurred.' }));
+            throw new Error(errorData.message);
+        }
+
         toast({ title: 'Agent Deleted', description: `"${selectedAgent.agentName}" has been deleted.` });
         setDeleteAlertOpen(false);
         setSelectedAgent(null);
+        setRefreshCounter(c => c + 1);
     } catch (error: any) {
         toast({ variant: 'destructive', title: 'Error Deleting Agent', description: error.message });
     } finally {

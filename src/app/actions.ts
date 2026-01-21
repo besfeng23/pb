@@ -19,8 +19,7 @@ import {
 import { initializeFirebase } from '@/firebase';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { type CreateCustomAgentInput } from '@/ai/flows/create-custom-agent';
-import type { CustomAgent, Memory } from '@/lib/types';
+import type { Memory } from '@/lib/types';
 
 const { db } = initializeFirebase();
 
@@ -99,84 +98,6 @@ export async function deleteThread(threadId: string, userId: string) {
   if (threadId === new URL(process.env.NEXT_PUBLIC_URL || '').pathname.split('/').pop()) {
       redirect('/');
   }
-}
-
-export async function createCustomAgentAction(input: CreateCustomAgentInput, userId: string) {
-    if (!userId) {
-        throw new Error('User is not authenticated.');
-    }
-
-    const { agentName, description, systemPrompt, behaviorRules, domainConstraints } = input;
-
-    if (!agentName || !description) {
-        throw new Error('Agent name and description are required.');
-    }
-    
-    const agentData: Omit<CustomAgent, 'id'> = {
-        userId,
-        agentName,
-        description,
-        systemPrompt: systemPrompt || '',
-        behaviorRules: behaviorRules || '',
-        domainConstraints: domainConstraints || '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        version: 1,
-        history: [{
-            action: 'create',
-            userId,
-            timestamp: new Date(),
-        }]
-    };
-
-    const agentsColRef = collection(db, 'users', userId, 'agents');
-    const newAgentRef = await addDoc(agentsColRef, agentData);
-
-    revalidatePath('/agents');
-
-    return {
-        agentId: newAgentRef.id,
-        message: `Agent "${agentName}" created successfully.`,
-    };
-}
-
-export async function updateCustomAgentAction(agentId: string, data: Partial<Omit<CustomAgent, 'id' | 'userId' | 'createdAt' | 'history'>>, userId: string) {
-    if (!userId) {
-        throw new Error('User is not authenticated.');
-    }
-    const agentRef = doc(db, 'users', userId, 'agents', agentId);
-    const agentDoc = await getDoc(agentRef);
-    if (!agentDoc.exists() || agentDoc.data().userId !== userId) {
-        throw new Error('Permission denied or agent not found.');
-    }
-    
-    await updateDoc(agentRef, {
-        ...data,
-        version: increment(1),
-        updatedAt: serverTimestamp(),
-        history: arrayUnion({
-            action: 'update',
-            userId,
-            timestamp: new Date(),
-            changes: data
-        })
-    });
-
-    revalidatePath('/agents');
-}
-
-export async function deleteCustomAgentAction(agentId: string, userId: string) {
-    if (!userId) {
-        throw new Error('User is not authenticated.');
-    }
-    const agentRef = doc(db, 'users', userId, 'agents', agentId);
-    const agentDoc = await getDoc(agentRef);
-    if (!agentDoc.exists() || agentDoc.data().userId !== userId) {
-        throw new Error('Permission denied or agent not found.');
-    }
-
-    await deleteDoc(agentRef);
-    revalidatePath('/agents');
 }
 
 export async function deleteMemoryAction(memoryId: string, userId: string) {
